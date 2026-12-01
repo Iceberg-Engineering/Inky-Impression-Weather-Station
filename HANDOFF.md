@@ -102,7 +102,7 @@ own, and be reachable for remote support over **Tailscale**.
 5. **Pin the WiFi MAC address.** Set `802-11-wireless.cloned-mac-address permanent` on every
    connection created by `station/wifi.py` `add()` and `deploy/add-wifi.sh`, so
    routers with MAC allow lists keep accepting the Pi. Today it is only set by
-   hand on the owner's unit.
+   hand (it was suggested for the owner's hand-made WiFi profile).
 6. **Pre-handover checklist** for the remote unit: Tailscale with key expiry
    disabled, target WiFi pre-loaded, a cloned spare SD card, dashboard
    password decision, real `contact` set.
