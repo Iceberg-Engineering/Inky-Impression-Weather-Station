@@ -37,11 +37,11 @@ own, and be reachable for remote support over **Tailscale**.
 | Clock | Redraw every ~15 min plus on button press; show time of last redraw. No ticking clock. | A full refresh takes ~30 s and flashes. |
 | Night mode | `auto` (sunset to sunrise, NOAA equations incl. midnight sun / polar night), `on`, `off`. | |
 | Buttons | A next location, B previous, C next layout, D refresh; hold D 3 s for an info screen (WiFi, IP, Tailscale name, dashboard URL). BCM pins 5, 6, 16, 24. Presses within 1.5 s merge into one redraw. | |
-| Dashboard | Flask + **htmx**, no build step, served by the station on port 8080. Concept "A" (light cards, live panel image as hero) with a bottom tab bar on phones and a System tab (last update, WiFi dBm, Tailscale, version, log). Light/dark follows the OS with a manual toggle. | Lightest option for a Pi Zero; picked by owner 2026-10-27. Mock-ups in [`docs/handoff/`](docs/handoff). |
-| WiFi | NetworkManager via `nmcli`, any number of saved networks with priorities. If none is reachable for 2 min, open a **Vaderstation-setup** hotspot (dashboard at `http://10.42.0.1:8080`) and retry saved networks every 10 min. Keep `cloned-mac-address=permanent` so the MAC never randomises (routers with MAC allow lists). | Non-technical user; real router trouble during bring-up. |
+| Dashboard | Flask + **htmx**, no build step, served by the station on port 8080. Concept "A" (light cards, live panel image as hero) with a bottom tab bar on phones and a System tab (last update, WiFi signal in %, Tailscale, version, log). Light/dark follows the OS with a manual toggle. | Lightest option for a Pi Zero; picked by owner 2026-10-27. Mock-ups in [`docs/handoff/`](docs/handoff). |
+| WiFi | NetworkManager via `nmcli`, any number of saved networks with priorities. If none is reachable for 2 min, open a **Vaderstation-setup** hotspot (dashboard at `http://10.42.0.1:8080`) and retry saved networks every 10 min. The MAC must never randomise (routers with MAC allow lists): **not implemented yet**, see open work. | Non-technical user; real router trouble during bring-up. |
 | Remote support | `deploy/tailscale.sh <auth key>` joins the tailnet with Tailscale SSH; disable key expiry in the admin console. | |
 | Last-resort access | Optional `deploy/usb-gadget.sh`: Pi data port becomes a USB network link (`10.55.0.1`). | |
-| Install | Raspberry Pi OS **Lite 64-bit** (Trixie). `deploy/install.sh` creates a `weather` service user, venv, two services (`weather-station`, `weather-netwatch`), enables SPI/I2C, unattended upgrades, 50 MB journal cap. Config lives in `/opt/weather-station/state/config.json` (service-owned so the dashboard can save). | |
+| Install | Raspberry Pi OS **Lite 64-bit**, Bookworm or later (the owner's Pi runs Trixie). `deploy/install.sh` creates a `weather` service user, venv, two services (`weather-station`, `weather-netwatch`), enables SPI/I2C, unattended upgrades, 50 MB journal cap. Config lives in `/opt/weather-station/state/config.json` (service-owned so the dashboard can save). | |
 | Panel detection | If the board's ID EEPROM can't be read, fall back to the 7.3" Spectra 6 driver (`display.model: "spectra73"` forces it). | Found on hardware, 2026-11-09. |
 | SD card | 32–64 GB **High Endurance**, keep a cloned spare to post to the user if a card dies. | |
 | Enclosure | Parametric **CadQuery** (`enclosure/enclosure.py`), exported to STEP and 3MF. Four parts: bezel (M3 heat-set inserts), back shell (flexure buttons, keyholes, vents, cable notch), desk stand, cable hook (print 2, PETG). 193 × 130 × 32 mm. | Owner prints on a Bambu H2D; files are slicer-neutral. |
@@ -58,7 +58,7 @@ own, and be reachable for remote support over **Tailscale**.
   OpenWeather). Nothing of the rework has merged yet.
 - **PR #1**, branch `claude/project-thread-h0varp`, *draft*: the whole v2
   rework, 25 commits. Package `station/`, `deploy/`, `enclosure/`, `tests/`
-  (34 pytest tests), CI in `.github/workflows/test.yml`, README rewritten.
+  (37 pytest tests), CI in `.github/workflows/test.yml`, README rewritten.
   The Pi at the owner's home runs this branch from `/opt/weather-station`.
 - No releases or tags exist yet. No `CHANGELOG.md`, design doc or roadmap
   existed before this handoff; `ROADMAP.md` is new.
@@ -99,10 +99,14 @@ own, and be reachable for remote support over **Tailscale**.
    splitting it.
 4. **Release v2.0.0** after merge (breaking: OpenWeather and the old scripts
    are gone).
-5. **Pre-handover checklist** for the remote unit: Tailscale with key expiry
+5. **Pin the WiFi MAC address.** Set `802-11-wireless.cloned-mac-address permanent` on every
+   connection created by `station/wifi.py` `add()` and `deploy/add-wifi.sh`, so
+   routers with MAC allow lists keep accepting the Pi. Today it is only set by
+   hand on the owner's unit.
+6. **Pre-handover checklist** for the remote unit: Tailscale with key expiry
    disabled, target WiFi pre-loaded, a cloned spare SD card, dashboard
    password decision, real `contact` set.
-6. **First full project review** (security, performance, reliability, code
+7. **First full project review** (security, performance, reliability, code
    quality, accessibility/UX, cost, ops) by fresh agents to seed the next
    roadmap round.
 

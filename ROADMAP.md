@@ -14,7 +14,8 @@ Update the status column when an item merges. One PR per item.
 | 5 | Panel draws on hardware | blocked | none | Owner to check header solder joints and seating. Software ruled out. |
 | 6 | Independent review of PR #1, fixes, repo URL update, `CHANGELOG.md`, merge | planned | #1 | Rebase on `main` first. |
 | 7 | Release `v2.0.0` | planned | none | Breaking: OpenWeather and the old scripts removed. |
-| 8 | Pre-handover setup for the remote unit (Tailscale, WiFi, spare SD card, dashboard password, contact) | planned | none | Mostly owner actions, guided by README. |
+| 8 | Pin the WiFi MAC (`cloned-mac-address permanent`) in `wifi.add()` and `add-wifi.sh` | planned | none | Needed for routers with MAC allow lists. |
+| 9 | Pre-handover setup for the remote unit (Tailscale, WiFi, spare SD card, dashboard password, contact) | planned | none | Mostly owner actions, guided by README. |
 
 ## Round 2
 
