@@ -21,7 +21,7 @@ robustness and remote supportability beat features.
 ## Repository boundary
 
 This is a single-repo project. Everything outside it is an **external
-contract** and goes through the integration role (see `agents/integration.md`):
+contract** and goes through Ingvar, the integration member (see `team/members/ingvar.md`):
 
 - MET Norway Locationforecast 2.0 (requires an identifying User-Agent with a
   real contact; caches by `Expires`).
@@ -64,18 +64,23 @@ hotspot, Tailscale, print fit. Say so in every summary that touches them.
   leftover conflict markers before pushing.
 - Tag releases with semver (feature → minor, fix → patch, breaking → major).
 - Update `ROADMAP.md` status as items merge.
-- Commit, push, merge and any hardware action (flashing an SD card, running
-  commands on the Pi) need the owner's approval.
+- The team commits, pushes and opens PRs without asking. Merging, tags and
+  releases, and any hardware action (flashing an SD card, running commands
+  on the Pi) need the owner's approval.
 - The repository is **public**: no personal names of relatives, home
   network names, MAC addresses, e-mail addresses, auth keys or passwords in
   code, docs, commits or PR text.
 - Keep it light for a Pi Zero 2 W (512 MB RAM): no front-end build step, no
   heavy dependencies, minimal SD card writes.
 
-## Agent Names
+## Team
 
-The agent team (leader Börje, developer Ulf, tester Tore, reviewer Gunvor,
-security Sigvard, architect Arne, integration Ingvar) is defined in the
-[`agents/`](agents) folder, which is the single source of truth. Names,
-capability tiers, the concrete model per tier and the list of generated
-system-specific files are in [`agent-names.md`](agent-names.md).
+This project has an agent team led by Börje.
+
+- Start with plain `claude`. Börje is the default agent here. With Copilot, start with `copilot --agent borje`.
+- The team is defined in `team/`: `team/team.toml` has the roster, the checks and the finish mode, and `team/members/<id>.md` has each member's text.
+- The files under `.claude/agents/` and `.github/agents/` are generated from `team/`. Do not edit them by hand.
+- Plans are written to `docs/plans/<date>-<topic>.md`.
+- Routines run as `general-purpose` on purpose.
+- Finish mode is `pr`: the team commits, pushes and opens PRs; only the owner merges.
+- Members: Börje (leader), Ulf (developer), Hjalmar (hardware and enclosure), Arne (architect, documents), Tore (tester), Gunvor (reviewer), Sigvard (security reviewer), Ingvar (integration), Ingrid (designer).

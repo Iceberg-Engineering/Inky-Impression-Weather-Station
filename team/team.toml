@@ -1,0 +1,105 @@
+base_version = "0.1.5"
+project = "Inky-Impression-Weather-Station"
+finish = "pr"
+share_status = false
+repos = ["."]
+plans_dir = "docs/plans"
+
+[[member]]
+id = "borje"
+name = "Börje"
+role = "leader"
+kind = "leader"
+tier = "strong"
+runner = "host"
+base = "borje"
+
+[[member]]
+id = "ulf"
+name = "Ulf"
+role = "developer"
+kind = "builder"
+tier = "balanced"
+runner = "host"
+base = "developer"
+
+[[member]]
+id = "hjalmar"
+name = "Hjalmar"
+role = "hardware"
+kind = "builder"
+tier = "balanced"
+runner = "host"
+base = "hardware"
+
+[[member]]
+id = "arne"
+name = "Arne"
+role = "architect"
+kind = "builder"
+tier = "balanced"
+runner = "host"
+base = "docs"
+
+[[member]]
+id = "tore"
+name = "Tore"
+role = "tester"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "tester"
+
+[[member]]
+id = "gunvor"
+name = "Gunvor"
+role = "reviewer"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "reviewer"
+
+[[member]]
+id = "sigvard"
+name = "Sigvard"
+role = "security reviewer"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "reviewer"
+
+[[member]]
+id = "ingvar"
+name = "Ingvar"
+role = "integration"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "integration"
+
+[[member]]
+id = "ingrid"
+name = "Ingrid"
+role = "designer"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "designer"
+
+# The checks need the v2 code from PR #1 (station/, tests/, deploy/, tools/, enclosure/).
+# Run the ones that match the files a change touches; see the verification matrix in AGENTS.md.
+[[check]]
+name = "unit"
+run = 'python3 -m pytest -q'
+
+[[check]]
+name = "deploy-syntax"
+run = 'for f in deploy/*.sh; do bash -n "$f"; done'
+
+[[check]]
+name = "preview"
+run = 'python3 tools/preview.py'
+
+[[check]]
+name = "enclosure"
+run = 'python3 enclosure/enclosure.py'
