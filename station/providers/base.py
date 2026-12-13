@@ -15,7 +15,7 @@ from ..models import Day, Forecast
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "InkyWeatherStation/%s github.com/lisberg/Inky-Impression-Weather-Station" % __version__
+USER_AGENT = "InkyWeatherStation/%s github.com/Iceberg-Engineering/Inky-Impression-Weather-Station" % __version__
 MIN_CACHE_SECONDS = 10 * 60
 
 

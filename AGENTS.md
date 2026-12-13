@@ -15,8 +15,7 @@ units, Tailscale and WiFi helpers. `enclosure/` is a CadQuery model exported
 to STEP/3MF. The unit runs unattended in a non-technical user's home, so
 robustness and remote supportability beat features.
 
-> As of 2026-12-01 the v2 code is on the PR #1 branch
-> `claude/project-thread-h0varp`; `main` still holds the old fork.
+> The v2 code merged to `main` on 2026-12-13 (PR #1).
 
 ## Repository boundary
 

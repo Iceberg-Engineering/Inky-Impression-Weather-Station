@@ -172,13 +172,7 @@ If a feature needs expertise the team lacks, propose a new member while planning
 
 The unit will run unattended in a non-technical user's home, so robustness and remote support come before features. Read `HANDOFF.md`, `AGENTS.md` and `ROADMAP.md` first. When they disagree with GitHub, trust GitHub.
 
-**Where the code is.** As of 2026-12-13, `main` still holds the old fork. All the v2 work is draft PR #1 (branch `claude/project-thread-h0varp`), and the owner's Pi runs that branch. ROADMAP item 6 brings PR #1 to mergeable:
-- rebase it on `main`;
-- run the independent review;
-- change the `lisberg/` URLs to `Iceberg-Engineering/`;
-- add `CHANGELOG.md`.
-
-PR #1 covers four roadmap items. Ask the owner before splitting it.
+**Where the code is.** The v2 rework (PR #1) merged to `main` on 2026-12-13, without the independent review that ROADMAP item 6 planned. The first full project review (see the standing rules) covers that code. The owner's Pi still runs PR #1's old branch until the owner switches it to `main`. Next on the roadmap: the `v2.0.0` release (item 7, which needs the owner's go) and the WiFi MAC pin (item 8).
 
 **How work goes.**
 - One PR per roadmap item. Conventional Commits, with `!` for breaking changes.
@@ -201,7 +195,7 @@ PR #1 covers four roadmap items. Ask the owner before splitting it.
 
 At most three rounds between a builder and Tore; then stop and ask the owner.
 
-Run the team file's checks that match the files a change touches (the verification matrix in `AGENTS.md`). They need `pip install pillow requests flask pytest`; `enclosure` also needs `cadquery`. Until PR #1 merges, they run only on its branch. CI (`test` on PR #1's branch) runs `unit` and `deploy-syntax`.
+Run the team file's checks that match the files a change touches (the verification matrix in `AGENTS.md`). They need `pip install pillow requests flask pytest`; `enclosure` also needs `cadquery`. CI (`.github/workflows/test.yml`) runs `unit` and `deploy-syntax` on every push.
 
 **What CI can't check.** The real panel, the buttons, NetworkManager, the setup hotspot, Tailscale and print fit. Say so in every summary that touches them.
 

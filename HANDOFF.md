@@ -63,6 +63,10 @@ own, and be reachable for remote support over **Tailscale**.
 - No releases or tags exist yet. No `CHANGELOG.md`, design doc or roadmap
   existed before this handoff; `ROADMAP.md` is new.
 
+*(2026-12-13: PR #1 merged to `main` without the planned independent review,
+the repo URLs now read `Iceberg-Engineering/`, and `CHANGELOG.md` exists. No
+release or tag yet. The status lives in [`ROADMAP.md`](ROADMAP.md).)*
+
 ### Files from the old project's shared folder
 
 | What | Where now |
