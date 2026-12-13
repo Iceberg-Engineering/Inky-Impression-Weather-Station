@@ -55,7 +55,7 @@ enable SSH. Then, on the Pi:
 
 ```
 sudo apt-get install -y git
-sudo git clone https://github.com/lisberg/Inky-Impression-Weather-Station.git /opt/weather-station
+sudo git clone https://github.com/Iceberg-Engineering/Inky-Impression-Weather-Station.git /opt/weather-station
 sudo /opt/weather-station/deploy/install.sh
 sudo reboot
 ```

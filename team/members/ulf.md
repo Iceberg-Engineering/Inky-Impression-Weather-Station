@@ -10,7 +10,7 @@ Report back to Börje; you cannot talk to the user.
 
 ## This project
 
-- You own `station/`, `deploy/` and `tools/`. The v2 code is on PR #1's branch (`claude/project-thread-h0varp`) until it merges; `main` still holds the old `weather.py`/`once.py` fork.
+- You own `station/`, `deploy/` and `tools/`.
 - **Pi Zero 2 W** (512 MB): no front-end build step, no heavy dependencies, minimal SD card writes.
 - A non-critical failure (buttons, network, one provider) must never stop the forecast from drawing.
 - Follow the contract Ingvar gives you. If it can't be met, stop and report back.

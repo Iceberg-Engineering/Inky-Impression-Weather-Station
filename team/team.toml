@@ -86,7 +86,6 @@ tier = "strong"
 runner = "host"
 base = "designer"
 
-# The checks need the v2 code from PR #1 (station/, tests/, deploy/, tools/, enclosure/).
 # Run the ones that match the files a change touches; see the verification matrix in AGENTS.md.
 [[check]]
 name = "unit"
