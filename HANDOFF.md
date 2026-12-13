@@ -126,6 +126,8 @@ These are Linus's standing rules. They apply to every agent.
   accessibility/UX, cost, ops) to feed the next roadmap.
 - **Feedback watcher.** One agent watches incoming user feedback and
   investigates each ticket.
+  *(2026-12-13: no routines for now; there is no feedback channel to watch
+  yet.)*
 - **Git.** Merge with **Rebase and merge**, never squash. Keep PR branches
   rebased on `main`; never merge `main` into them. After resolving a rebase,
   check for leftover conflict markers (`git grep -n '^<<<<<<<\|^>>>>>>>'`)
@@ -145,10 +147,20 @@ These are Linus's standing rules. They apply to every agent.
   pulls with `deploy/update.sh`.)
 - **Approval needed** for: commit/push, hardware actions (flashing an SD
   card, anything run on the Pi), merging.
+  *(2026-12-13: the owner lets the team commit, push and open PRs without
+  asking. Merging, tags and hardware actions still need approval.)*
 - Keep personal details (names of relatives, home network names, MAC
   addresses, e-mail) **out of this public repository**.
 
 ## 7. Agent team
+
+> **2026-12-13:** the team below was replaced by one built with the herdr
+> teams plugin. It is defined in [`team/`](team) (roster and checks in
+> `team/team.toml`, each member's text in `team/members/`); `agents/`,
+> `agent-names.md` and `tools/gen_agents.py` are gone. The new roster keeps
+> Börje, Ulf, Tore, Gunvor, Sigvard, Ingvar and Arne, and adds Hjalmar
+> (hardware and enclosure) and Ingrid (designer). Start with plain `claude`
+> in the repo. The text below is kept as the 2026-12-01 record.
 
 The role definitions are in [`agents/`](agents) (single source of truth),
 with names, tiers and models in [`agent-names.md`](agent-names.md). Generated
