@@ -1,5 +1,6 @@
 """The station's main loop: fetch, render, push to the panel, sleep."""
 import argparse
+import hashlib
 import logging
 import threading
 import time
@@ -54,6 +55,7 @@ class Station:
         self.forecasts = {}             # last good forecast per location
         self.showing_info = False
         self.last_refresh = None        # epoch seconds of the last frame sent to the panel
+        self.last_frame = None          # fingerprint of that frame, to skip identical redraws
         self._actions = []
         self._lock = threading.Lock()
         self.config_lock = threading.RLock()  # buttons and dashboard both rewrite the config
@@ -118,13 +120,39 @@ class Station:
                       night=use_night_theme(cfg, loc, now),
                       error=error if forecast is None else None)
 
-    def refresh(self, cfg=None, hotspot=None):
+    def refresh(self, cfg=None, hotspot=None, force=True):
+        """Draw a frame and send it to the panel.
+
+        A Spectra 6 panel flashes through its colours for ~30 s on every
+        update, so unless force is set, a frame identical to the one already
+        on the panel is not sent again.
+        """
         cfg = cfg or self.load_config()
         img = self.frame(cfg, hotspot=hotspot)
-        self.display.show(img, rotate=cfg["display"]["rotate"],
-                          saturation=cfg["display"]["saturation"])
+        rotate, saturation = cfg["display"]["rotate"], cfg["display"]["saturation"]
+        fingerprint = hashlib.sha1(repr((img.mode, img.size, rotate, saturation)).encode()
+                                   + img.tobytes()).digest()
+        if not force and fingerprint == self.last_frame:
+            log.info("frame unchanged, leaving the panel alone")
+            return img
+        self.display.show(img, rotate=rotate, saturation=saturation)
         self.last_refresh = time.time()
+        self.last_frame = fingerprint
         return img
+
+    @staticmethod
+    def setup_hotspot(last_hotspot):
+        """The hotspot to show the setup screen for, or None for the weather.
+
+        With nobody connected, netwatch drops the hotspot every few minutes so
+        NetworkManager can retry the saved networks. Keep the setup screen up
+        through that retry until WiFi is actually connected, instead of
+        flashing the panel to an offline weather screen and back.
+        """
+        hotspot = netinfo.hotspot()
+        if hotspot is None and last_hotspot and not netinfo.wifi_connected():
+            return last_hotspot
+        return hotspot
 
     def run(self):
         next_due = 0.0
@@ -137,11 +165,11 @@ class Station:
             cfg = self.apply_actions(self.load_config())
             tz = ZoneInfo(cfg["timezone"])
             now = datetime.now(tz)
-            hotspot = netinfo.hotspot()
+            hotspot = self.setup_hotspot(last_hotspot)
             due = time.time() >= next_due
             if forced or hotspot != last_hotspot or (due and not in_quiet_hours(cfg, now)):
                 try:
-                    self.refresh(cfg, hotspot)
+                    self.refresh(cfg, hotspot, force=forced)
                 except Exception:  # never let one bad frame kill the service
                     log.exception("refresh failed")
                 last_hotspot = hotspot
