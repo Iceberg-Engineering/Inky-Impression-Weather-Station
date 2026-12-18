@@ -33,3 +33,13 @@ Impression.
 - A 3D-printable **enclosure** with a desk stand and wall hooks.
 - **Assembly instructions** now say which way the Raspberry Pi goes on the
   display: flat side out, USB ports pointing down.
+
+### Fixed
+
+- The screen no longer flashes when nothing on it has changed. The panel
+  always flashes through its colours for about 30 seconds while it updates;
+  the station now skips the update when the new picture is the same as the
+  one already shown, such as the WiFi setup screen every 15 minutes.
+- While the setup hotspot pauses to retry the saved WiFi networks, the setup
+  screen stays up instead of switching to an offline weather screen and
+  back.
