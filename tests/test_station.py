@@ -137,9 +137,11 @@ def test_setup_screen_stays_up_while_netwatch_retries(monkeypatch):
 
 def test_wifi_connected(monkeypatch):
     from station import netinfo
-    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "eth0:unavailable\nwlan0:connected")
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "eth0:unavailable:\nwlan0:connected:Home")
     assert netinfo.wifi_connected()
-    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "wlan0:connecting (prepare)")
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "wlan0:connected:station-setup")
+    assert not netinfo.wifi_connected()
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "wlan0:connecting (prepare):Home")
     assert not netinfo.wifi_connected()
     monkeypatch.setattr(netinfo, "_run", lambda *a, **k: None)
     assert not netinfo.wifi_connected()

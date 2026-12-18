@@ -130,8 +130,9 @@ class Station:
         cfg = cfg or self.load_config()
         img = self.frame(cfg, hotspot=hotspot)
         rotate, saturation = cfg["display"]["rotate"], cfg["display"]["saturation"]
-        fingerprint = hashlib.sha1(repr((img.mode, img.size, rotate, saturation)).encode()
-                                   + img.tobytes()).digest()
+        h = hashlib.sha1(repr((img.mode, img.size, rotate, saturation)).encode())
+        h.update(img.tobytes())
+        fingerprint = h.digest()
         if not force and fingerprint == self.last_frame:
             log.info("frame unchanged, leaving the panel alone")
             return img
