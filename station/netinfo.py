@@ -42,6 +42,16 @@ def wifi_ssid():
     return None
 
 
+def wifi_connected(iface="wlan0", hotspot_con="station-setup"):
+    """True when the WiFi interface is connected to a network (not running the hotspot)."""
+    out = _run("nmcli", "-t", "-f", "DEVICE,STATE,CONNECTION", "device")
+    for line in (out or "").splitlines():
+        dev, state, con = (line.split(":", 2) + ["", ""])[:3]
+        if dev == iface:
+            return state.startswith("connected") and con != hotspot_con
+    return False
+
+
 def tailscale():
     """Return {"ip", "name", "online"} or None when Tailscale isn't installed/up."""
     out = _run("tailscale", "status", "--json")

@@ -106,3 +106,42 @@ def test_netwatch_leaves_hotspot_when_network_chosen(tmp_path):
     assert w.hotspot_since is None and not (tmp_path / "hs.json").exists()
     w.step("S", "password1")
     assert w.offline_since is None
+
+
+HOTSPOT = {"ssid": "Vaderstation-setup", "password": "vaderstation", "url": "http://10.42.0.1:8080"}
+
+
+def test_unchanged_frame_is_not_redrawn(tmp_path):
+    st = make_station(tmp_path)
+    cfg = st.load_config()
+    st.refresh(cfg, HOTSPOT, force=False)
+    st.refresh(cfg, HOTSPOT, force=False)  # the 15-minute tick, same setup screen
+    assert len(st.display.frames) == 1
+    st.refresh(cfg, HOTSPOT)  # a button press always redraws
+    assert len(st.display.frames) == 2
+    cfg["display"]["rotate"] = 180
+    st.refresh(cfg, HOTSPOT, force=False)  # same picture, new orientation
+    assert len(st.display.frames) == 3
+
+
+def test_setup_screen_stays_up_while_netwatch_retries(monkeypatch):
+    monkeypatch.setattr(app.netinfo, "hotspot", lambda: None)
+    monkeypatch.setattr(app.netinfo, "wifi_connected", lambda: False)
+    assert app.Station.setup_hotspot(HOTSPOT) == HOTSPOT  # retry window: keep it
+    assert app.Station.setup_hotspot(None) is None        # never had a hotspot
+    monkeypatch.setattr(app.netinfo, "wifi_connected", lambda: True)
+    assert app.Station.setup_hotspot(HOTSPOT) is None     # back online: weather
+    monkeypatch.setattr(app.netinfo, "hotspot", lambda: HOTSPOT)
+    assert app.Station.setup_hotspot(None) == HOTSPOT
+
+
+def test_wifi_connected(monkeypatch):
+    from station import netinfo
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "eth0:unavailable:\nwlan0:connected:Home")
+    assert netinfo.wifi_connected()
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "wlan0:connected:station-setup")
+    assert not netinfo.wifi_connected()
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: "wlan0:connecting (prepare):Home")
+    assert not netinfo.wifi_connected()
+    monkeypatch.setattr(netinfo, "_run", lambda *a, **k: None)
+    assert not netinfo.wifi_connected()
