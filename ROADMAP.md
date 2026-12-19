@@ -11,7 +11,7 @@ Update the status column when an item merges. One PR per item.
 | 2 | Buttons, info screen, systemd, installer, Tailscale join, WiFi fallback hotspot | done | #1 | Buttons register on hardware. Hotspot tested at the office. |
 | 3 | Flask + htmx dashboard: locations, display settings, WiFi list, System tab, light/dark | done | #1 | Works on hardware. |
 | 4 | CadQuery enclosure: bezel, back, stand, cable hooks (STEP/3MF) | done | #1 | Printed 2026-11-04; fit not reported yet. Button side (right, seen from back) to confirm. |
-| 5 | Panel draws on hardware | blocked | none | Owner to check header solder joints and seating. Software ruled out. |
+| 5 | Panel draws on hardware | done | none | Cause: the Pi Zero was mounted on the Inky's header flipped and turned 180°. Remounted correctly, the panel draws clean images, including the WiFi setup screen (2026-12-19). |
 | 6 | Independent review of PR #1, fixes, repo URL update, `CHANGELOG.md`, merge | done | #1, #4 | Merged 2026-12-13 without the independent review (waived by the owner); the first full project review, after round 1, covers it. |
 | 7 | Release `v2.0.0` | planned | none | Breaking: OpenWeather and the old scripts removed. |
 | 8 | Pin the WiFi MAC (`cloned-mac-address permanent`) in `wifi.add()` and `add-wifi.sh` | planned | none | Needed for routers with MAC allow lists. |

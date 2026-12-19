@@ -80,7 +80,13 @@ isn't reached, reduce `plunger_gap`.
    iron at about 220 °C.
 2. Lay the bezel face down and drop the Inky in, glass first. It sits on its
    PCB edges, so the glass itself is not clamped.
-3. Fit the Pi Zero on the Inky's header and plug in the USB cable.
+3. Fit the Pi Zero on the Inky's header and plug in the USB cable. The Pi
+   goes on with its flat side (no components) facing outward, away from the
+   display. Its chip side faces the Inky board. Its USB ports point down,
+   toward the bottom edge of the panel (the edge with the "Pimoroni Inky
+   Impression Spectra 7.3"" print). **Check this before you power it on.** A
+   Pi mounted the wrong way (flipped over or turned 180°) leaves the panel
+   blank or flickering, and can put 5 V on 3.3 V pins.
 4. Put the back shell on, cable through the slot. The four posts locate in the
    board's corner holes and hold it against the bezel. Screw it together, just
    snug.
