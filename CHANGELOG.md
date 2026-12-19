@@ -31,7 +31,5 @@ Impression.
 - **Remote support** over Tailscale, and an optional USB network link as a
   last resort.
 - A 3D-printable **enclosure** with a desk stand and wall hooks.
-- The assembly instructions now say which way the Raspberry Pi goes on the
-  display: flat side out, USB ports pointing down. The blank-panel problem
-  seen during testing was the Pi mounted the wrong way, not a fault in the
-  hardware or software.
+- **Assembly instructions** now say which way the Raspberry Pi goes on the
+  display: flat side out, USB ports pointing down.
