@@ -200,8 +200,8 @@ Run the team file's checks that match the files a change touches (the verificati
 
 **What CI can't check.** The real panel, the buttons, NetworkManager, the setup hotspot, Tailscale and print fit. Say so in every summary that touches them.
 
-**Hardware.** Nobody on the team runs anything on the Pi or flashes an SD card. Write the exact commands, and the owner runs them. Two hardware questions are open:
-- **The panel is blank** (ROADMAP item 5). The software is ruled out, and the header contact is the suspect. This waits on the owner.
+**Hardware.** Nobody on the team runs anything on the Pi or flashes an SD card. Write the exact commands, and the owner runs them. One hardware check and one question are open:
+- **The panel works** since the Pi was remounted the right way round (ROADMAP item 5). One check is left: the owner runs `sudo i2cdetect -y 1` and should see 0x50.
 - **The enclosure fit** from the 2026-11-04 print hasn't been reported, and nor has which side the buttons are on.
 
 **Public repo.** No relatives' names, home network names, MAC or e-mail addresses, auth keys or passwords, in code, docs, commits or PR text.

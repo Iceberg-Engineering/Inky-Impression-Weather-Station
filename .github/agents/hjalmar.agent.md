@@ -35,10 +35,7 @@ It measures 193 × 130 × 32 mm. The board's measurements are in the `Board` cla
 **Panel and pins.**
 - The buttons are BCM 5, 6, 16 and 24 (A next location, B previous, C next layout, D refresh; hold D for 3 s for the info screen).
 - The panel is the `inky` driver's 7.3" Spectra 6. If the ID EEPROM can't be read, the station falls back to it (`display.model: "spectra73"` forces it).
-- **The panel is blank on the owner's Pi** (ROADMAP item 5): `i2cdetect -y 1` is empty, and `/dev/spidev0.0` exists. The software is ruled out. In order, the suspects are:
-  1. the header contact (solder joints on pins 1–6 and 17–26; seating, or an offset of one row);
-  2. 3.3 V at the panel side;
-  3. the glass ribbon.
+- **Mounting:** the Pi Zero goes on the Inky's header with its flat side facing outward, its chip side facing the Inky, and its USB ports pointing down toward the bottom edge of the panel. Mounted flipped over and turned 180°, it left the panel blank (ROADMAP item 5, solved 2026-12-19). Still open: `sudo i2cdetect -y 1` should show 0x50.
 
 **The Pi.** You never run anything on it. Write each step as exact commands for the owner, and say what result each one should give.
 

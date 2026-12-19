@@ -6,7 +6,7 @@ project with a planning thread) to agents run under
 any agent or person picking the work up. Day-to-day rules for agents live in
 [`AGENTS.md`](AGENTS.md); status per item lives in [`ROADMAP.md`](ROADMAP.md).
 
-Snapshot date: 2026-12-01.
+Snapshot date: 2026-12-01 (panel row updated 2026-12-19).
 
 ## 1. Goal
 
@@ -82,17 +82,16 @@ release or tag yet. The status lives in [`ROADMAP.md`](ROADMAP.md).)*
 | Area | State |
 |---|---|
 | Software (steps 1–3 of the plan) | Written, tested in CI with sample data and fake `nmcli`, and **running on the real Pi**: service starts, buttons register, dashboard works (add/remove/reorder locations, change provider in place), Yr and SMHI fetch live data. |
-| Panel | **Blank.** Neither a test pattern nor a forecast appears; `i2cdetect -y 1` is empty (no EEPROM at 0x50); `/dev/spidev0.0` exists; no busy-pin error. Software is ruled out: the header contact between Pi and Inky is the prime suspect (solder joints on pins 1–6 and 17–26, seating/offset by one row, 3.3 V at the panel side, then the glass ribbon). Waiting on the owner. |
+| Panel | **Working (2026-12-19).** The blank or erratic panel was not a solder or contact fault. The Pi Zero 2 W had been mounted on the Inky's header flipped over and turned 180°. Mounted correctly, the panel draws clean images, including the WiFi setup screen (a normal Spectra 6 redraw: about 30 s of colour flashing, then a sharp picture). Correct mounting: the Pi's flat side faces outward, its chip side faces the Inky, and its USB ports point down toward the bottom edge. Still to do once the device is reconnected: run `sudo i2cdetect -y 1`; the ID chip should now show at 0x50. The ID-chip fallback in `station/display.py` stays; it is harmless. |
 | Enclosure (step 4) | All owner measurements are in. Parts were printed on 2026-11-04; **fit not yet reported back** (check glass drops in with ≤0.5 mm play, window doesn't cover the image). Open question: seen from the back, are the buttons on the **right** edge? The model assumes right. |
 | Deployment to the remote home | Not done. Tailscale join, adding the target WiFi, and handover checklist (README "Setting it up for someone else") still to do. |
 | Merge / release | PR #1 is a draft. Not reviewed by an independent agent yet, not merged, no tag. |
 
 ## 5. Open work, in suggested order
 
-1. **Get the panel drawing.** Hardware debugging with the owner (see Status).
-   No code change expected. Test script used so far: stop the service, draw
-   six colour bars with `inky.inky_e673.Inky(resolution=(800, 480))`, start
-   the service.
+1. **Get the panel drawing.** Done 2026-12-19. The cause was the Pi Zero
+   mounted flipped and turned 180°, not a hardware fault. Remaining step: the
+   owner runs `sudo i2cdetect -y 1` and should see 0x50.
 2. **Confirm enclosure fit** from the owner's print, and the button side.
    Adjust `Board` values in `enclosure/enclosure.py`, regenerate `out/`.
 3. **Bring PR #1 to mergeable**: rebase on `main`, run the independent
