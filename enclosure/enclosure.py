@@ -139,11 +139,10 @@ class Params:
     # owner's unit, + 2 mm margin (the cable bends away after it)
     plug_len: float = 21.0 + 2.0
     plug_gap: float = 0.6       # the stand keeps this far from the plug envelope
-    # wall keyhole outline (see back())
+    # keyhole outline (see back())
     key_r: float = 4.1          # round entry hole
     key_slot_w: float = 4.2
     key_slot_h: float = 9.0     # slot above the entry hole's centre line, 4.5 mm of it above
-    key_skip_margin: float = 0.5
     # lower keyholes (the stand's pegs), centre of the entry hole, y from the plate centre.
     # 25 mm below the centre keeps >= min_web of plate between them and the plug slot.
     stand_key_y: float = -25.0
@@ -279,11 +278,6 @@ class Params:
         """Lower end of the plug body, from the port mouth."""
         return self.pi_y[0] - self.plug_len
 
-    @property
-    def wall_key_y(self):
-        """Centre height of the upper (wall) keyholes' entry holes."""
-        return self.outer_h / 2 - 32
-
     def screw_points(self):
         x = self.pocket_w / 2 + self.side_wall / 2
         y = self.pocket_h / 2 - 12
@@ -405,23 +399,17 @@ def back(p: Params):
     shell = shell.cut(cq.Workplane("XY").workplane(offset=z1 - p.insert_depth)
                       .pushPoints(p.ear_screws()).circle(p.insert_d / 2).extrude(p.insert_depth + 0.01))
 
-    # keyholes: upper pair for the wall, lower pair for the stand. The slot runs
-    # upwards from the entry hole, so the station drops down onto screw or peg. A keyhole
-    # that would land under the Pi's cap is left out (the upper left one).
-    for (kx, ky, span) in ((0, p.wall_key_y, 100.0), (0, p.stand_key_y, 60.0)):
-        for sx in (-1, 1):
-            cx = kx + sx * span / 2
-            m = p.key_skip_margin
-            under_cap = (ox0 - p.ear_reach - p.key_r < cx < ox1 + p.ear_reach + p.key_r
-                         and oy0 - m < ky + p.key_slot_h and ky - p.key_r < oy1 + m)
-            if under_cap:
-                continue
-            key = (cq.Workplane("XY").workplane(offset=plate_in - 0.01)
-                   .center(cx, ky).circle(p.key_r).extrude(p.back_t + 0.02)
-                   .union(cq.Workplane("XY").workplane(offset=plate_in - 0.01)
-                          .center(cx, ky + p.key_slot_h / 2).rect(p.key_slot_w, p.key_slot_h)
-                          .extrude(p.back_t + 0.02)))
-            shell = shell.cut(key)
+    # keyholes: the lower pair, for the stand's pegs (no wall hanging). The slot runs
+    # upwards from the entry hole, so the station drops down onto the pegs.
+    ky = p.stand_key_y
+    for sx in (-1, 1):
+        cx = sx * 30.0
+        key = (cq.Workplane("XY").workplane(offset=plate_in - 0.01)
+               .center(cx, ky).circle(p.key_r).extrude(p.back_t + 0.02)
+               .union(cq.Workplane("XY").workplane(offset=plate_in - 0.01)
+                      .center(cx, ky + p.key_slot_h / 2).rect(p.key_slot_w, p.key_slot_h)
+                      .extrude(p.back_t + 0.02)))
+        shell = shell.cut(key)
 
     # vents in the top and bottom walls, long axis along Z so they print without bridges
     for side in (1, -1):
@@ -538,46 +526,6 @@ def stand(p: Params):
     return part
 
 
-def cable_hook(p: Params):
-    """Clip-in hook for winding spare cable (print one: only the upper right keyhole, seen from
-    the back, is free; the upper left one is under the Pi's cap).
-
-    Modelled in the station's back-plate frame for one keyhole at x = 0: the clip's
-    plate lies on the back (z = 0 there, +z outwards) with its peg locked at the top
-    of the keyhole slot. Fitting: push the peg into the round entry hole and slide the
-    clip up 6 mm; a bump on a springy tongue then drops into the entry hole so it
-    can't slide back down. To remove, lift the tongue's lower end and slide down.
-    The hook is a side profile extruded across, so printed on its side it needs no
-    supports."""
-    t, w = 3.0, 20.0                     # plate thickness and width
-    y_lo, y_hi = -32.0, 12.0             # plate extent around the peg (peg at y = 0)
-    plate = cq.Workplane("XY").center(0, (y_lo + y_hi) / 2).rect(w, y_hi - y_lo).extrude(t)
-    plate = plate.edges("|Z").fillet(3.0)
-    # springy tongue below the peg, free at its upper end, bump over the entry hole
-    tw, slot, top = 8.0, 1.0, -2.0
-    u = (cq.Workplane("XY").center(0, (y_lo + 5 + top + slot) / 2)
-         .rect(tw + 2 * slot, top + slot - (y_lo + 5)).extrude(t)
-         .cut(cq.Workplane("XY").center(0, (y_lo + 5 + top) / 2 - 0.01)
-              .rect(tw, top - (y_lo + 5) + 0.02).extrude(t)))
-    hinge = cq.Workplane("XY").center(0, y_lo + 5 + 0.5).rect(tw, 1.02).extrude(t)
-    plate = plate.cut(u.cut(hinge))
-    bump = (cq.Workplane("XY").workplane(offset=0.0).center(0, -6.0).circle(3.0).extrude(-1.2)
-            .faces("<Z").chamfer(0.8))
-    # peg: neck through the back plate, head behind it. Like the stand's pegs but with head r 3.7
-    # (the stand's are 3.2): only 0.4 mm play in the 4.1 mm entry hole. Left as it is because the
-    # hook from the 2026-11-04 print has not been reported as a problem; if it won't go in, use 3.2
-    neck = cq.Workplane("XY").circle(1.85).extrude(-(p.back_t + 0.4))
-    head = (cq.Workplane("XY").workplane(offset=-(p.back_t + 0.4)).circle(3.7).extrude(-2.0)
-            .faces("<Z").chamfer(0.6))
-    # J-hook above the peg: an arm straight out, then a lip turned up
-    arm_y0, arm_y1, reach, lip_t, lip_h = 4.0, 10.0, 16.0, 3.0, 9.0
-    prof = (cq.Workplane("YZ")
-            .polyline([(arm_y0, t), (arm_y0, t + reach), (arm_y1 + lip_h, t + reach),
-                       (arm_y1 + lip_h, t + reach - lip_t), (arm_y1, t + reach - lip_t),
-                       (arm_y1, t)]).close().extrude(w / 2, both=True))
-    return plate.union(bump).union(neck).union(head).union(prof)
-
-
 def usb_plug(p: Params, envelope=False):
     """Dummy micro-USB plug body, from the Pi's port mouth through the cap's wall and straight
     down (check only). Nominal: the owner's measured plug (9 × 5 mm at the measured place).
@@ -604,13 +552,6 @@ def stand_channel(p: Params):
     return to_stand(box, p)
 
 
-def hooks_on_station(p: Params):
-    """The hook in the station's frame, locked in the upper right keyhole (seen from the back).
-    The upper left keyhole lies under the Pi's cap, so only one hook fits."""
-    z1 = p.total_depth
-    return [cable_hook(p).val().translate((50.0, p.wall_key_y + 6.0, z1))]
-
-
 def dummy_board(p: Params):
     """Board, glass, rear buttons and a Pi Zero, for clearance checks only."""
     b = p.board
@@ -634,7 +575,7 @@ def dummy_board(p: Params):
 def build(p=None):
     p = p or Params()
     return {"bezel": bezel(p), "back": back(p), "pocket_cap": pocket_cap(p),
-            "stand": stand(p).cut(stand_channel(p)), "cable_hook": cable_hook(p)}, p
+            "stand": stand(p).cut(stand_channel(p))}, p
 
 
 def export(parts, p):
@@ -649,9 +590,6 @@ def export(parts, p):
             shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
         if name == "stand":  # base on the bed (the model has Y up and the width along Z)
             shape = shape.rotate((0, 0, 0), (1, 0, 0), 90)
-            shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
-        if name == "cable_hook":  # on its side, so the hook profile is the layer shape
-            shape = shape.rotate((0, 0, 0), (0, 1, 0), 90)
             shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
         wp = cq.Workplane().add(shape)
         cq.exporters.export(wp, os.path.join(OUT, "%s.step" % name))
@@ -696,7 +634,6 @@ def check(parts, p):
         print("overlap %-5s / %-5s %8.3f mm³" % (a, b, v))
         if v > 0.01:
             bad.append((a, b, v))
-    hooks = hooks_on_station(p)
     plugs = {"plug": usb_plug(p), "plug+": usb_plug(p, envelope=True)}
     for pn, plug in plugs.items():
         for name in ("back", "cap", "bezel", "board"):
@@ -704,24 +641,13 @@ def check(parts, p):
             print("overlap %-5s / %-5s %8.3f mm³" % (pn, name, v))
             if v > 0.01:
                 bad.append((pn, name, v))
-    for i, h in enumerate(hooks):
-        for name in ("back", "board", "cap"):
-            v = h.intersect(solids[name]).Volume()
-            print("overlap hook%d / %-5s %8.3f mm³" % (i + 1, name, v))
-            if v > 0.01:
-                bad.append(("hook%d" % (i + 1), name, v))
     st = parts["stand"].val()
-    on_stand = station_on_stand(parts, p, extra=hooks + list(plugs.values()))
+    on_stand = station_on_stand(parts, p, extra=list(plugs.values()))
     for pn, sh in zip(plugs, on_stand[-len(plugs):]):
         v = st.intersect(sh).Volume()
         print("overlap stand / %-5s %8.3f mm³" % (pn, v))
         if v > 0.01:
             bad.append(("stand", pn, v))
-    for i, h in enumerate(on_stand[3:3 + len(hooks)]):
-        v = st.intersect(h).Volume()
-        print("overlap stand / hook%d %8.3f mm³" % (i + 1, v))
-        if v > 0.01:
-            bad.append(("stand", "hook%d" % (i + 1), v))
     for sh, name in zip(station_on_stand(parts, p), ("bezel", "back", "cap")):
         v = st.intersect(sh).Volume()
         print("overlap stand / %-5s %8.3f mm³" % (name, v))
@@ -751,17 +677,15 @@ def check(parts, p):
               p.usb_w, p.usb_h, lo, hi, z_lo_cut - p.pcb_back_z,
               p.usb_z + p.usb_h / 2 - p.pcb_back_z, p.usb_z - p.usb_h / 2 - p.pcb_back_z,
               b.pcb_h / 2 - p.pocket_out[2]))
-    # plate between the plug slot and every keyhole (the lower, stand ones and the upper right)
+    # plate between the plug slot and every keyhole (the stand's)
     sx0, sx1 = p.usb_x0, p.usb_x1
     sy0, sy1 = p.plug_y_end - 0.5, p.opening[2] + 0.5
     webs = []
-    for ky in (p.stand_key_y, p.wall_key_y):
-        for kx in (-30.0, 30.0) if ky == p.stand_key_y else (-50.0, 50.0):
-            if ky == p.wall_key_y and kx < 0:
-                continue
-            webs.append(min(_gap(sx0, sx1, sy0, sy1, kx - p.key_slot_w / 2, kx + p.key_slot_w / 2,
-                                 ky, ky + p.key_slot_h),
-                            _gap(sx0, sx1, sy0, sy1, kx, kx, ky, ky) - p.key_r))
+    ky = p.stand_key_y
+    for kx in (-30.0, 30.0):
+        webs.append(min(_gap(sx0, sx1, sy0, sy1, kx - p.key_slot_w / 2, kx + p.key_slot_w / 2,
+                             ky, ky + p.key_slot_h),
+                        _gap(sx0, sx1, sy0, sy1, kx, kx, ky, ky) - p.key_r))
     web_key = min(webs)
     print("plate between the plug slot and the keyholes: %.1f mm" % web_key)
     if web_key < p.min_web:

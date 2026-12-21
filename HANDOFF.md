@@ -44,7 +44,7 @@ own, and be reachable for remote support over **Tailscale**.
 | Install | Raspberry Pi OS **Lite 64-bit**, Bookworm or later (the owner's Pi runs Trixie). `deploy/install.sh` creates a `weather` service user, venv, two services (`weather-station`, `weather-netwatch`), enables SPI/I2C, unattended upgrades, 50 MB journal cap. Config lives in `/opt/weather-station/state/config.json` (service-owned so the dashboard can save). | |
 | Panel detection | If the board's ID EEPROM can't be read, fall back to the 7.3" Spectra 6 driver (`display.model: "spectra73"` forces it). | Found on hardware, 2026-11-09. |
 | SD card | 32–64 GB **High Endurance**, keep a cloned spare to post to the user if a card dies. | |
-| Enclosure | Parametric **CadQuery** (`enclosure/enclosure.py`), exported to STEP and 3MF. Five parts: bezel (M3 heat-set inserts), back shell (flexure buttons, stand keyholes, vents, an opening for the Pi), a screw-on pocket cap over the Pi with the USB opening, desk stand, cable hook (print 1, PETG). 193 × 130 × 32 mm, 44 mm at the cap. Table stand only; no wall hanging. | Owner prints on a Bambu H2D; files are slicer-neutral. |
+| Enclosure | Parametric **CadQuery** (`enclosure/enclosure.py`), exported to STEP and 3MF. Four parts: bezel (M3 heat-set inserts), back shell (flexure buttons, stand keyholes, vents, an opening for the Pi), a screw-on pocket cap over the Pi with the USB opening, desk stand. 193 × 130 × 32 mm, 44 mm at the cap. Table stand only; no wall hanging. | Owner prints on a Bambu H2D; files are slicer-neutral. |
 
 ## 3. Where things are
 
@@ -71,7 +71,7 @@ release or tag yet. The status lives in [`ROADMAP.md`](ROADMAP.md).)*
 
 | What | Where now |
 |---|---|
-| Enclosure print files `bezel`, `back`, `stand`, `cable_hook` (`.3mf` + `.step`) | Already in PR #1 at `enclosure/out/`, byte-identical to the shared-folder copies. |
+| Enclosure print files `bezel`, `back`, `stand` (`.3mf` + `.step`) | Already in PR #1 at `enclosure/out/`, byte-identical to the shared-folder copies. |
 | Latest enclosure renders (front, back, back flat, back on stand) | [`docs/handoff/enclosure-*.png`](docs/handoff) |
 | Dashboard redesign screenshots (desktop/phone × light/dark) | [`docs/handoff/dashboard-*.png`](docs/handoff) |
 | Interactive dashboard concept canvas | Was a claude.ai artifact; not portable. The screenshots above show the chosen design. |
