@@ -40,6 +40,10 @@ Impression.
   `["04:00", "09:00", "12:00", "14:00", "22:00"]`), also in the dashboard.
   The screen is only looked at then. The old every-N-minutes mode is still
   the default.
+- **No pointless flash in the every-N-minutes mode.** If the new picture is
+  exactly the same as the one on the screen, the station leaves the screen
+  alone. A button press, a dashboard save or a changed rotation or colour
+  setting still redraws, and so does the first check after a restart.
 - **Only on a real change.** A new date, a changed forecast day in view, or
   a new place, layout or language redraws. The "now" box, today's cell and
   old data do not.

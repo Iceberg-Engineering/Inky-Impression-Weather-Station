@@ -706,8 +706,66 @@ def test_interval_mode_is_unchanged_and_clears_old_state(setup):
     assert step(st, now_at(10, 1))
     assert not (tmp / "state" / "screen.json").exists()
     assert not step(st, now_at(10, 2))
-    assert step(st, now_at(10, 15))
+    box["fc"] = dataclasses.replace(box["fc"], fetched=box["fc"].fetched + timedelta(minutes=9))
+    assert step(st, now_at(10, 15))        # the header time changed
     assert not (tmp / "state" / "screen.json").exists()
+
+
+@pytest.fixture
+def interval(setup):
+    make, path, tmp, box, calls = setup
+    cfg = config.load(path)
+    cfg["refresh_times"] = []
+    config.save(cfg, path)
+    return make, path, tmp, box, calls
+
+
+def test_interval_tick_with_an_unchanged_frame_does_not_draw(interval):
+    make, path, tmp, box, calls = interval
+    st = make()
+    assert step(st, now_at(10, 1))
+    n = len(st.display.frames)
+    looked = st._looked
+    assert not step(st, now_at(10, 15))              # due, but the picture is the same
+    assert len(st.display.frames) == n and st._looked == looked
+    assert st.next_due == now_at(10, 30).timestamp()  # the schedule moved on as after a draw
+    assert not (tmp / "state" / "screen.json").exists()
+
+
+def test_interval_tick_with_a_changed_frame_draws(interval):
+    make, path, tmp, box, calls = interval
+    st = make()
+    assert step(st, now_at(10, 1))
+    box["fc"] = dataclasses.replace(box["fc"], fetched=box["fc"].fetched + timedelta(minutes=9))
+    assert step(st, now_at(10, 15))
+    assert len(st.display.frames) == 2
+
+
+@pytest.mark.parametrize("key,value", [("rotate", 180), ("saturation", 0.2)])
+def test_interval_tick_draws_after_a_rotation_or_saturation_change(interval, key, value):
+    make, path, tmp, box, calls = interval
+    st = make()
+    assert step(st, now_at(10, 1))
+    cfg = config.load(path)
+    cfg["display"][key] = value
+    config.save(cfg, path)
+    assert step(st, now_at(10, 15))                  # same picture, different panel settings
+
+
+def test_interval_forced_press_draws_an_unchanged_frame(interval):
+    make, path, tmp, box, calls = interval
+    st = make()
+    assert step(st, now_at(10, 1))
+    assert step(st, now_at(10, 2), forced=True)
+    assert len(st.display.frames) == 2
+
+
+def test_interval_first_tick_after_a_restart_draws(interval):
+    make, path, tmp, box, calls = interval
+    assert step(make(), now_at(10, 1))
+    again = make()                                    # a restart: no last frame in memory
+    assert step(again, now_at(10, 15))
+    assert len(again.display.frames) == 1
 
 
 def test_header_has_no_clock_in_either_mode(setup):
