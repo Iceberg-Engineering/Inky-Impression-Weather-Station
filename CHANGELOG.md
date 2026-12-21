@@ -52,9 +52,6 @@ Impression.
   ticking clock is gone, in both modes: the screen shows when the forecast
   was fetched, never the current time. The info screen says when it was
   drawn ("Ritad 16:50").
-- **Easier-to-read wind and rain.** The overview's wind speed is now bold
-  and the same size as the high and low beside it. The rain amounts
-  ("5.4 mm") on the overview and the week view are bold and larger.
 - **Buttons redraw at once**, in one flash, also without WiFi. The info
   screen shows the setup hotspot's name, password and address. Its remote
   help row shows the short Tailscale name and IP, and a long WiFi name or
@@ -77,6 +74,10 @@ Impression.
 
 ### Fixed
 
+- **Easier-to-read wind and rain.** The overview's wind speed is now bold
+  and the same size as the high and low beside it. The rain amounts
+  ("5.4 mm") on the overview and the week view are bold and larger, and so
+  is the "Midnattssol" or "Polarnatt" text shown in the far north.
 - **The dashboard stays where it was** after you save anything on it
   (locations, display, search and WiFi all used to jump, often to the
   bottom). Without JavaScript the buttons return you to the card you used,
