@@ -2,7 +2,7 @@
 feature: compare-layout
 phase: building
 parts_total: 2
-parts_done: 0
+parts_done: 2
 checks: unit=pending deploy-syntax=pending preview=pending review=pending design=pending integration=pending
 needs_you:
 finish: pr

@@ -7,10 +7,11 @@ display (800×480), driven by a Raspberry Pi Zero 2 W.
 |---|---|
 | ![Overview, day](docs/preview-overview-day.png) | ![Overview, night](docs/preview-overview-night.png) |
 | ![Week, day](docs/preview-week-day.png) | ![Week, night](docs/preview-week-night.png) |
+| ![Compare, day](docs/preview-compare-day.png) | ![Compare, night](docs/preview-compare-night.png) |
 
 - Forecasts from **Yr / MET Norway** or **SMHI**, chosen per location. No API key needed.
 - Any number of saved locations.
-- Two layouts: `overview` (now, next 12 hours, 7 days) and `week` (8 day tiles).
+- Three layouts: `overview` (now, next 12 hours, 7 days), `week` (8 day tiles) and `compare` ("Jämför", two places at once, see below).
 - Date, sunrise and sunset, with midnight sun and polar night handled.
 - Night theme (light text on black) after sunset, or forced on/off. At set times, "auto" gives the light theme (see below).
 - Keeps showing the last forecast when the network drops, with a notice.
@@ -35,6 +36,27 @@ any phone or computer on the same network. From there you can:
 
 There is no password by default, since it is only reachable on the home
 network and your tailnet. Set `dashboard.password` in the config to require one.
+
+## The Jämför layout (two places at once)
+
+"Jämför" shows two places on one screen, one above the other: the place you
+are looking at, and the next one in your list (after the last place it wraps
+round to the first). Each place gets its own band with its name, the
+temperature now, today's high and low, and the next five days. There is no
+hourly strip and no wind. The top line shows the date and when the forecast
+was fetched. If the two were fetched at different times, it shows the older.
+
+- **A and B** move the pair along your list. With places Stockholm, Luleå and
+  a third, A turns "Stockholm + Luleå" into "Luleå + the third".
+- **C** goes overview, then week, then Jämför, then back to overview.
+- **One place only:** Jämför shows the overview instead. The dashboard says
+  to add a second place to compare.
+- **Old data:** if either forecast is old, the top line says so, and the old
+  place's name is drawn in the warning colour. If one place has no forecast
+  at all, its band says "Ingen prognos" and the other band still draws.
+- **Extra traffic:** each check asks Yr or SMHI for two forecasts instead of
+  one. That is still very little.
+- It always redraws the whole screen (no partial refresh).
 
 ## Buttons
 
@@ -222,7 +244,7 @@ measure your board first.
 | `active_location` | Index into `locations` of the one shown. |
 | `timezone` | IANA zone, e.g. `Europe/Stockholm`. |
 | `language` | `sv` or `en`. Anything else falls back to `sv`. |
-| `layout` | `overview` or `week`. Anything else falls back to `overview`. |
+| `layout` | `overview`, `week` or `compare`. Anything else falls back to `overview`. |
 | `refresh_minutes` | Minutes between redraws, at least 5. Used only when `refresh_times` is empty. |
 | `refresh_times` | List of local `"HH:MM"` times to check for a redraw, e.g. `["04:00", "12:00", "22:00"]`. At most 12, at least 5 minutes apart, and at least one outside `quiet_hours`. Empty (default) means every `refresh_minutes`. See [Redraws and flashing](#redraws-and-flashing). |
 | `night_mode` | `auto` (dark between sunset and sunrise; the light theme when `refresh_times` is set), `on` or `off`. Anything else falls back to `auto`. |

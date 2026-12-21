@@ -17,6 +17,9 @@ Impression.
 
 ### Added
 
+- A third layout, **Jämför** (compare): two places at once, the current one
+  and the next in the list, each with now, today and five days. Button C
+  cycles all three layouts.
 - Two layouts: **overview** (now, the next 12 hours and 7 days) and **week**
   (8 days).
 - A **night mode**: automatically from sunset to sunrise, or always on or off.
