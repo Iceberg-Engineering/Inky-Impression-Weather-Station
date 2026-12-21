@@ -103,16 +103,32 @@ def test_location_forms_send_you_back_to_where_they_were(env):
     client.post("/locations/add", data={"name": "Sundsvall", "lat": "62.39", "lon": "17.31",
                                         "provider": "smhi"}, headers=H)
     html = client.get("/").get_data(as_text=True)
+    section = html[html.index('<section id="locations"'):html.index('<section id="display"')]
     forms = re.findall(r'<form[^>]*action="/locations/\d+/(?:show|up|down|delete)".*?</form>',
-                       html, re.S)
-    assert len(forms) >= 6                    # the switcher, show, up, down, delete
+                       section, re.S)
+    assert len(forms) >= 4                    # show, up, down, delete
     for f in forms:
-        assert re.search(r'name="anchor" value="#(locations|screen)"', f), f
+        assert 'name="anchor" value="#locations"' in f, f
+    assert 'value="#screen"' not in html      # the switcher lands at the top
     for action in ("show", "up", "delete"):   # the redirect lands on the card, also without JS
         r = client.post("/locations/1/%s" % action, data={"anchor": "#locations"}, headers=H)
         assert r.headers["Location"].endswith("/#locations")
         client.post("/locations/add", data={"name": "Sundsvall", "lat": "62.39", "lon": "17.31",
                                             "provider": "smhi"}, headers=H)
+
+
+@pytest.mark.parametrize("anchor", ["/evil.example", "//evil.example", "#a/b", "#", "http://x", "#Locations", ""])
+def test_redirect_anchor_must_be_a_plain_section(env, anchor):
+    st, nm, client = env
+    r = client.post("/locations/0/show", data={"anchor": anchor}, headers=H)
+    assert r.headers["Location"] in ("/", "http://localhost/")
+
+
+def test_refused_display_save_lands_on_the_error(env):
+    st, nm, client = env
+    r = client.post("/settings", data={"refresh_mode": "times"}, headers=H)
+    assert r.headers["Location"].endswith("/#display-error")
+    assert 'id="display-error"' in client.get("/").get_data(as_text=True)
 
 
 def test_change_location_provider(env):

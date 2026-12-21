@@ -74,6 +74,13 @@ Impression.
 
 ### Fixed
 
-- **The dashboard no longer jumps to the bottom** after you remove, move or
-  show a location. The page stays where it was, and without JavaScript the
-  buttons return you to the locations list.
+- **The dashboard stays where it was** after you save anything on it
+  (locations, display, search and WiFi all used to jump, often to the
+  bottom). Without JavaScript the buttons return you to the card you used,
+  or to the error message.
+- **"Saved." is now a small message that floats** at the bottom, above the
+  tab bar on a phone, and fades after a few seconds. It no longer pushes the
+  page down. Errors stay until you close them, and screen readers announce
+  both.
+- After removing or showing a location or a WiFi network, the keyboard focus
+  stays in that list.

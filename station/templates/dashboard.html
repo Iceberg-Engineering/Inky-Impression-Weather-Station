@@ -73,8 +73,44 @@
     document.addEventListener("change", sync);
     document.addEventListener("input", sync);
     document.addEventListener("DOMContentLoaded", sync);
+    // Messages live in #toasts, which survives the page swap; new ones arrive in .flash-src.
+    function dismiss(t) { t.classList.add("leaving"); setTimeout(function () { t.remove(); }, 300); }
+    function enhance(t) {
+      if (t.dataset.on) return;
+      t.dataset.on = "1";
+      if (t.classList.contains("error")) {          // errors stay until closed
+        var x = document.createElement("button");
+        x.type = "button"; x.className = "toast-close"; x.textContent = "\u00d7";
+        x.setAttribute("aria-label", t.parentNode.dataset.close || "Close");
+        x.addEventListener("click", function () { dismiss(t); });
+        t.appendChild(x);
+      } else setTimeout(function () { dismiss(t); }, 4000);
+    }
+    function toasts(swapped) {
+      var box = document.getElementById("toasts");
+      if (!box) return;
+      var fresh = document.querySelectorAll(".flash-src p");
+      if (swapped && fresh.length) {
+        box.textContent = "";
+        fresh.forEach(function (p) {
+          var d = document.createElement("div");
+          d.className = "toast " + p.dataset.cat; d.textContent = p.textContent; box.appendChild(d);
+        });
+      }
+      box.querySelectorAll(".toast").forEach(enhance);
+    }
+    document.addEventListener("DOMContentLoaded", function () { toasts(false); });
     document.addEventListener("htmx:afterSettle", function (e) {
       sync();
+      if (e.detail.target && e.detail.target.tagName === "BODY") {
+        toasts(true);
+        // the control that was used is gone (deleted, or no longer offered): keep the place
+        var src = e.detail.requestConfig && e.detail.requestConfig.elt, card = src && src.closest && src.closest("section[id]");
+        if (card && (!document.activeElement || document.activeElement === document.body)) {
+          var h = document.querySelector("#" + card.id + " h2[tabindex]");
+          if (h) h.focus({ preventScroll: true });
+        }
+      }
       var err = document.querySelector("#display-form [role=alert]");   // a refused save: bring it into view
       if (err && e.detail.target && e.detail.target.tagName === "BODY") err.scrollIntoView({ block: "center" });
       if (e.detail.target && e.detail.target.id === "time-list") {   // "add a time": go to the new field
@@ -113,6 +149,13 @@
 {%- endmacro -%}
 {%- set tabs = [('screen', t.screen, 'screen'), ('locations', t.locations, 'pin'), ('display', t.display, 'sliders'), ('wifi', t.wifi, 'wifi'), ('system', t.system, 'cpu')] -%}
 <body hx-boost="true">
+{%- set flashes = get_flashed_messages(with_categories=true) | rejectattr(0, 'equalto', 'display') | list %}
+{#- The message area outlives page swaps (hx-preserve), so a screen reader hears each new
+    message; the script copies it over from .flash-src. Without JavaScript it stays put. #}
+<div id="toasts" class="toasts" role="status" aria-atomic="true" hx-preserve data-close="{{ t.close }}">
+  {%- for category, message in flashes %}<div class="toast {{ 'error' if category == 'error' else 'ok' }}">{{ message }}</div>{% endfor -%}
+</div>
+<div class="flash-src" hidden>{% for category, message in flashes %}<p data-cat="{{ 'error' if category == 'error' else 'ok' }}">{{ message }}</p>{% endfor %}</div>
 <div class="wrap">
 <header class="top">
   <div class="brand">
@@ -134,9 +177,6 @@
 
 <main class="stack">
 {% if info.hotspot %}<div class="banner">{{ t.setup_banner }}</div>{% endif %}
-{% for category, message in get_flashed_messages(with_categories=true) %}
-  {% if category != 'display' %}<div class="toast {{ category }}" role="status">{{ message }}</div>{% endif %}
-{% endfor %}
 
 {%- set active = c.locations[c.active_location] %}
 <section id="screen" class="card hero" aria-label="{{ t.screen }}">
@@ -155,7 +195,6 @@
     <div class="switcher">
       {% for loc in c.locations %}
       <form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}">
-        <input type="hidden" name="anchor" value="#screen">
         <button class="pill" aria-pressed="{{ 'true' if loop.index0 == c.active_location else 'false' }}">{{ loc.name }}</button>
       </form>
       {% endfor %}
@@ -170,7 +209,7 @@
 
 <div class="cols">
 <section id="locations" class="card wide">
-  <div class="card-head"><h2>{{ t.locations }}</h2></div>
+  <div class="card-head"><h2 tabindex="-1">{{ t.locations }}</h2></div>
   <div class="list">
   {% for loc in c.locations %}
   <div class="item{{ ' active' if loop.index0 == c.active_location }}">
@@ -182,10 +221,10 @@
       <noscript><button class="btn">{{ t.save }}</button></noscript>
     </form>
     <div class="show-slot">{% if loop.index0 == c.active_location %}<span class="tag">{{ t.showing }}</span>
-    {% else %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}"><input type="hidden" name="anchor" value="#locations"><button class="btn" aria-label="{{ t.show }}: {{ loc.name }}">{{ t.show }}</button></form>{% endif %}</div>
-    {% if not loop.first %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='up') }}"><input type="hidden" name="anchor" value="#locations"><button class="icon-btn" aria-label="{{ t.up }}: {{ loc.name }}">{{ icon('up') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
-    {% if not loop.last %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='down') }}"><input type="hidden" name="anchor" value="#locations"><button class="icon-btn" aria-label="{{ t.down }}: {{ loc.name }}">{{ icon('down') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
-    {% if c.locations|length > 1 %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='delete') }}" hx-confirm="{{ t.confirm_delete }} {{ loc.name }}"><input type="hidden" name="anchor" value="#locations"><button class="icon-btn" aria-label="{{ t.delete }}: {{ loc.name }}">{{ icon('trash') }}</button></form>{% endif %}
+    {% else %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-show-{{ loop.index0 }}" class="btn" aria-label="{{ t.show }}: {{ loc.name }}">{{ t.show }}</button></form>{% endif %}</div>
+    {% if not loop.first %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='up') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-up-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.up }}: {{ loc.name }}">{{ icon('up') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
+    {% if not loop.last %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='down') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-down-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.down }}: {{ loc.name }}">{{ icon('down') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
+    {% if c.locations|length > 1 %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='delete') }}" hx-confirm="{{ t.confirm_delete }} {{ loc.name }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-delete-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.delete }}: {{ loc.name }}">{{ icon('trash') }}</button></form>{% endif %}
   </div>
   {% endfor %}
   </div>
@@ -196,7 +235,7 @@
     <button class="btn">{{ t.search }}</button>
   </form>
   {% if query %}
-    {% if search_error %}<div class="toast error">{{ search_error }}</div>
+    {% if search_error %}<div class="notice error">{{ search_error }}</div>
     {% elif not results %}<p class="muted" style="margin:0">{{ t.no_results }}</p>{% endif %}
     <div class="list">
     {% for r in results %}
@@ -260,7 +299,7 @@
       <label class="field">{{ t.contact }}<input type="email" name="contact" value="{{ c.contact }}" autocomplete="email"></label>
     </div>
     {% for category, message in get_flashed_messages(with_categories=true, category_filter=['display']) %}
-    <div class="toast error" role="alert">{{ message }}</div>
+    <div class="notice error" id="display-error" role="alert" tabindex="-1">{{ message }}</div>
     {% endfor %}
     <div class="actions"><button class="btn-primary">{{ t.save }}</button></div>
   </form>
@@ -269,7 +308,7 @@
 
 <div class="cols">
 <section id="wifi" class="card wide">
-  <h2>{{ t.wifi }}</h2>
+  <h2 tabindex="-1">{{ t.wifi }}</h2>
   <h3>{{ t.saved_networks }}</h3>
   <div class="list">
   {% for n in saved %}
@@ -278,10 +317,11 @@
       {% if n.active %}<div class="muted">{{ t.connected }}{% if signal is not none %} · {{ signal }}%{% endif %}</div>{% endif %}</div>
     <form method="post" action="{{ url_for('wifi_priority') }}">
       <input type="hidden" name="name" value="{{ n.name }}">
-      <select class="compact" name="priority" aria-label="{{ t.priority }}: {{ n.ssid }}" onchange="this.form.requestSubmit()">{% for p in range(0, 11) %}<option value="{{ p }}" {{ 'selected' if n.priority == p }}>{{ t.priority }} {{ p }}</option>{% endfor %}</select>
+      <select id="wifi-priority-{{ loop.index0 }}" class="compact" name="priority" aria-label="{{ t.priority }}: {{ n.ssid }}" onchange="this.form.requestSubmit()">{% for p in range(0, 11) %}<option value="{{ p }}" {{ 'selected' if n.priority == p }}>{{ t.priority }} {{ p }}</option>{% endfor %}</select>
+      <noscript><button class="btn">{{ t.save }}</button></noscript>
     </form>
     <form method="post" action="{{ url_for('wifi_delete') }}" hx-confirm="{{ t.confirm_delete }} {{ n.ssid }}">
-      <input type="hidden" name="name" value="{{ n.name }}"><button class="icon-btn" aria-label="{{ t.delete }}: {{ n.ssid }}">{{ icon('trash') }}</button>
+      <input type="hidden" name="name" value="{{ n.name }}"><button id="wifi-delete-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.delete }}: {{ n.ssid }}">{{ icon('trash') }}</button>
     </form>
   </div>
   {% endfor %}
