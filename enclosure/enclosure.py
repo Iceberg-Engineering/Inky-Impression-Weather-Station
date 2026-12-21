@@ -503,7 +503,7 @@ def stand(p: Params):
     L = p.outer_h / 2 + p.pocket_out[2] - 2.0
     c = (0.0, base_t)                                     # station's back-bottom corner
     front = (c[0] - D * n[0], c[1] - D * n[1])           # front-bottom corner
-    lip_h, lip_t = 4.0, 3.0
+    lip_h, lip_t = 5.7, 3.0
     lip_out = (front[0] - lip_t * n[0], front[1] - lip_t * n[1])
     top_in = (c[0] + L * u[0], c[1] + L * u[1])
     top_out = (top_in[0] + plate_t * n[0], top_in[1] + plate_t * n[1])
@@ -560,7 +560,9 @@ def cable_hook(p: Params):
     plate = plate.cut(u.cut(hinge))
     bump = (cq.Workplane("XY").workplane(offset=0.0).center(0, -6.0).circle(3.0).extrude(-1.2)
             .faces("<Z").chamfer(0.8))
-    # peg: neck through the back plate, head behind it (same as the stand's pegs)
+    # peg: neck through the back plate, head behind it. Like the stand's pegs but with head r 3.7
+    # (the stand's are 3.2): only 0.4 mm play in the 4.1 mm entry hole; the printed hook fits, so
+    # it is left as it is
     neck = cq.Workplane("XY").circle(1.85).extrude(-(p.back_t + 0.4))
     head = (cq.Workplane("XY").workplane(offset=-(p.back_t + 0.4)).circle(3.7).extrude(-2.0)
             .faces("<Z").chamfer(0.6))
@@ -641,6 +643,9 @@ def export(parts, p):
             shape = shape.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, p.total_depth))
         if name == "pocket_cap":  # ceiling on the bed, open side up
             shape = shape.rotate((0, 0, 0), (1, 0, 0), 180)
+            shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
+        if name == "stand":  # base on the bed (the model has Y up and the width along Z)
+            shape = shape.rotate((0, 0, 0), (1, 0, 0), 90)
             shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
         if name == "cable_hook":  # on its side, so the hook profile is the layer shape
             shape = shape.rotate((0, 0, 0), (0, 1, 0), 90)

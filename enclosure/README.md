@@ -67,7 +67,7 @@ PETG or PLA, 0.4 mm nozzle, 0.2 mm layers, 3 walls, 15 % infill.
 | bezel | front face down (as exported) | none | print it in black or dark grey; the 45° window needs none |
 | back | back plate down (as exported) | none | the button flaps and plungers print straight up; the 74 × 36 mm opening and the plug slot need nothing |
 | pocket_cap | ceiling down, open side up (as exported) | none | 77 × 39 mm body, 11.9 mm proud of the back (printed part 95 × 39 × 14.1 mm with the screw ears and the lip); walls 3.0 mm; the USB notch is open to the rim, so it needs no bridge. Each screw-head bore has a 0.3 mm skin as its roof: push the screw through it, or drill 3.4 mm first |
-| stand | base down | tree supports under the two pegs only | |
+| stand | base down (as exported) | tree supports under the two pegs only | the front lip guides the station onto the pegs: keep it 5.7 mm |
 | cable_hook ×1 | on its side (as exported) | none | PETG for the springy tongue; a brim helps |
 
 The button flaps work best in PETG. They're 1.2 mm thick and hinged on the
@@ -116,8 +116,10 @@ bottom-edge cable notch is gone too.
 5. Slide the cap on from behind, over the plug. Its lip sits in the opening.
 6. Fasten the cap with the two M3 × 8. Push each screw through the thin skin
    in its head bore, or drill the bore to 3.4 mm first.
-7. Hook the stand into the lower keyholes and push the station down. The stand's
-   back plate is about 70 mm tall and has a channel for the plug.
+7. Rest the station's bottom edge on the stand's front lip, slide it straight in
+   onto the pegs, and let it drop: it falls the last 6 mm into the slots by
+   itself. (Or lift it about 6 mm, push it on, and lower it.) The stand's back
+   plate is about 70 mm tall and has a channel for the plug.
 
 To unplug the cable later, tilt the plug slightly outwards as you pull: the slot leaves only a little room below it. Taking the cap off makes this easier.
 
@@ -126,3 +128,7 @@ To unplug the cable later, tilt the plug slightly outwards as you pull: the slot
 Already have a build from the earlier version? Reprint the back, the pocket cap
 and the stand. Keep the bezel and the cable hook: they have not changed. Press
 the two new inserts into the back before you assemble.
+
+Already printed this version's parts? Then you only need to reprint the stand:
+its front lip is now 5.7 mm (was 8) and its peg heads are smaller, so the station
+goes on and into the slots. The back, cap, bezel and hook are unchanged.
