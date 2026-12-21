@@ -136,10 +136,10 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
     def cfg():
         return station.load_config()
 
-    def changed(message=None):
+    def changed(message=None, redraw=False):
         # at set times a save only asks the station to look: it redraws if the place, layout
         # or language changed, and otherwise leaves the panel alone
-        station.press("check" if cfg()["refresh_times"] else "refresh")
+        station.press("check" if cfg()["refresh_times"] and not redraw else "refresh")
         flash(message or TEXT[cfg()["language"]]["saved"])
         return redirect(url_for("index") + (request.form.get("anchor") or ""))
 
@@ -266,7 +266,10 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
     def settings():
         f = request.form
 
+        before = {}
+
         def change(c):
+            before.update(c["display"])
             c["layout"] = f.get("layout", c["layout"])
             c["night_mode"] = f.get("night_mode", c["night_mode"])
             c["language"] = f.get("language", c["language"])
@@ -297,7 +300,9 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         except (cfgmod.ConfigError, ValueError) as exc:
             flash(str(exc), "display")   # shown inside the display card
             return redirect(url_for("index") + "#display")
-        return changed()
+        # a turned screen is a different picture everywhere: redraw it now, in full
+        after = cfg()["display"]
+        return changed(redraw=any(before.get(k) != after.get(k) for k in ("rotate", "saturation")))
 
     # --- WiFi ---------------------------------------------------------------
     @app.post("/wifi/add")

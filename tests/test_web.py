@@ -128,6 +128,20 @@ def test_settings(env):
     assert cfg["display"]["rotate"] == 180 and cfg["quiet_hours"]["start"] == "23:00"
 
 
+def test_saving_a_turned_screen_redraws_in_full_but_other_saves_only_check(env):
+    st, nm, client = env
+    client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["09:00"]), headers=H)
+    assert st._actions == ["check"]
+    st._actions.clear()
+    client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["09:00"], rotate="180"),
+                headers=H)
+    assert st._actions == ["refresh"]
+    st._actions.clear()
+    client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["09:00"], rotate="180"),
+                headers=H)
+    assert st._actions == ["check"]       # unchanged this time
+
+
 def test_wifi_add_and_delete(env):
     st, nm, client = env
     client.post("/wifi/add", data={"ssid": "Cafe", "password": "", "priority": "2"}, headers=H)
