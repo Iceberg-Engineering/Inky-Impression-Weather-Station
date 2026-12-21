@@ -29,6 +29,9 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+/* htmx puts the new page in before it takes the old one out; scroll anchoring would then
+   follow the old content down the page and leave the reader at the bottom */
+html, body { overflow-anchor: none; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
