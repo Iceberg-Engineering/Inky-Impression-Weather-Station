@@ -188,6 +188,8 @@ dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; font-weight
 /* redraw schedule: "every N minutes" or "at these times", switched without scripts */
 .time-row { display: flex; gap: 8px; align-items: center; }
 .time-row input { max-width: 180px; }
+.time-row .icon-btn { color: var(--text); }
+.time-row:only-child .remove-time { display: none; }  /* there is always at least one time */
 .hint { margin: 0; font-size: 13px; color: var(--muted); }
 form:has(input[name="refresh_mode"][value="times"]:checked) .only-interval,
 form:has(input[name="refresh_mode"][value="interval"]:checked) .only-times { display: none; }

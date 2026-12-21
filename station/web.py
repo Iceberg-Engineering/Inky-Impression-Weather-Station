@@ -71,9 +71,11 @@ TEXT = {
         "last_update": "Senaste uppdatering", "signal": "WiFi-signal", "events": "Händelser",
         "no_events": "Inga händelser än.", "online": "Ansluten", "sections": "Avsnitt",
         "move": "Flytta",
-        "redraw": "Uppdatering av skärmen", "every_n": "Var N:e minut", "at_times": "Vid vissa tider",
-        "add_time": "Lägg till tid", "remove_time": "Ta bort tiden", "time_label": "Tid",
-        "times_hint": "Skärmen ritas bara om vid dessa tider, och bara om vädret har ändrats märkbart.",
+        "redraw": "När skärmen ritas om", "every_n": "Med jämna mellanrum", "at_times": "På bestämda tider",
+        "add_time": "Lägg till tid", "remove_time": "Ta bort %s", "remove_empty": "Ta bort tom tid",
+        "time_label": "Tid %d",
+        "times_hint": "Skärmen ritas bara om vid dessa tider och bara om vädret har ändrats märkbart. Tider i tystnadsperioden hoppas över.",
+        "night_hint": "Vid bestämda tider betyder Automatiskt ljust tema. Alltid ger mörkt.",
         "need_a_time": "Välj minst en tid.", "bad_minutes": "Antal minuter måste vara 5 till 1440.",
     },
     "en": {
@@ -102,9 +104,11 @@ TEXT = {
         "last_update": "Last update", "signal": "WiFi signal", "events": "Events",
         "no_events": "No events yet.", "online": "Connected", "sections": "Sections",
         "move": "Move",
-        "redraw": "Screen updates", "every_n": "Every N minutes", "at_times": "At these times",
-        "add_time": "Add a time", "remove_time": "Remove this time", "time_label": "Time",
-        "times_hint": "The screen is only redrawn at these times, and only if the weather has changed noticeably.",
+        "redraw": "When the screen redraws", "every_n": "Every few minutes", "at_times": "At set times",
+        "add_time": "Add a time", "remove_time": "Remove %s", "remove_empty": "Remove empty time",
+        "time_label": "Time %d",
+        "times_hint": "The screen is only redrawn at these times and only if the weather has changed noticeably. Times inside the quiet hours are skipped.",
+        "night_hint": "At set times, Automatic means the light theme. Always gives dark.",
         "need_a_time": "Choose at least one time.", "bad_minutes": "Minutes must be 5 to 1440.",
     },
 }
@@ -131,7 +135,9 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         return station.load_config()
 
     def changed(message=None):
-        station.press("refresh")
+        # at set times a save only asks the station to look: it redraws if the place, layout
+        # or language changed, and otherwise leaves the panel alone
+        station.press("check" if cfg()["refresh_times"] else "refresh")
         flash(message or TEXT[cfg()["language"]]["saved"])
         return redirect(url_for("index") + (request.form.get("anchor") or ""))
 
@@ -187,7 +193,9 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
     @app.get("/preview.png")
     def preview():
         c = cfg()
-        img = station.frame(c, hotspot=netinfo.hotspot())
+        # at set times show what the panel shows, not a fresh render that may differ from it
+        img = station.last_frame if c["refresh_times"] and station.last_frame is not None \
+            else station.frame(c, hotspot=netinfo.hotspot())
         buf = io.BytesIO()
         img.rotate(c["display"]["rotate"], expand=True).save(buf, "PNG")
         return Response(buf.getvalue(), mimetype="image/png",
@@ -196,7 +204,8 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
     @app.get("/settings/time-row")
     def time_row():
         """One more empty time field for the "at these times" list (fetched by htmx)."""
-        return render_template("time_row.html", t=TEXT[cfg()["language"]], hhmm="")
+        n = min(request.args.get("n", 1, type=int), 99)
+        return render_template("time_row.html", t=TEXT[cfg()["language"]], hhmm="", n=n)
 
     @app.post("/refresh")
     def refresh():
@@ -258,15 +267,22 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
             c["layout"] = f.get("layout", c["layout"])
             c["night_mode"] = f.get("night_mode", c["night_mode"])
             c["language"] = f.get("language", c["language"])
-            minutes = f.get("refresh_minutes") or c["refresh_minutes"]
-            if len(str(minutes)) > 5 or not 5 <= int(minutes) <= 1440:
-                raise cfgmod.ConfigError(TEXT[c["language"]]["bad_minutes"])
-            c["refresh_minutes"] = int(minutes)
+            t = TEXT[c["language"]]
+            raw = (f.get("refresh_minutes") or "").strip()
+            if raw:   # the field is not sent in "at set times" mode
+                try:
+                    minutes = int(raw) if len(raw) <= 5 else -1
+                except ValueError:
+                    minutes = -1
+                if minutes != c["refresh_minutes"]:   # an old hand-edited value is left alone
+                    if not 5 <= minutes <= 1440:
+                        raise cfgmod.ConfigError(t["bad_minutes"])
+                    c["refresh_minutes"] = minutes
             if f.get("refresh_mode", "interval" if not c["refresh_times"] else "times") == "times":
                 # blank rows are fine (the form always shows one); cap what we look at
                 picked = [v.strip()[:20] for v in f.getlist("refresh_time")[:40] if v.strip()]
                 if not picked:
-                    raise cfgmod.ConfigError(TEXT[c["language"]]["need_a_time"])
+                    raise cfgmod.ConfigError(t["need_a_time"])
                 c["refresh_times"] = cfgmod.clean_times(picked)
             else:
                 c["refresh_times"] = []
@@ -276,7 +292,7 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         try:
             station.update_config(change)
         except (cfgmod.ConfigError, ValueError) as exc:
-            flash(str(exc), "error")
+            flash(str(exc), "display")   # shown inside the display card
             return redirect(url_for("index") + "#display")
         return changed()
 

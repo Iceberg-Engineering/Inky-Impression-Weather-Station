@@ -1,3 +1,6 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import pytest
 
 from station import app as appmod
@@ -37,7 +40,7 @@ class FakeNM:
 def env(tmp_path, monkeypatch):
     path = str(tmp_path / "c.json")
     config.save(config.load(path), path)
-    st = appmod.Station(path, NullDisplay())
+    st = appmod.Station(path, NullDisplay(), state_dir=str(tmp_path / "state"))
     tz_fc = lambda loc, tz, contact="": base.make_forecast(  # noqa: E731
         loc, "yr", yr.parse(samples.yr_payload()), False, tz)
     monkeypatch.setattr(appmod, "get_forecast", tz_fc)
@@ -188,3 +191,95 @@ def test_time_row_fragment(env):
     st, nm, client = env
     r = client.get("/settings/time-row")
     assert r.status_code == 200 and 'type="time"' in r.get_data(as_text=True)
+
+
+def test_dashboard_save_at_set_times_only_asks_for_a_look(env):
+    st, nm, client = env
+    data = _settings(refresh_mode="times", refresh_time=["09:00"])
+    client.post("/settings", data=data, headers=H)
+    assert st._actions == ["check"]
+    st.apply_actions(st.load_config())
+    client.post("/settings", data=dict(data, quiet_start="23:00", quiet_end="03:00"), headers=H)
+    assert st._actions == ["check"]
+    st.apply_actions(st.load_config())
+    assert st.check_only
+    client.post("/refresh", headers=H)               # "refresh now" stays a forced draw
+    assert st._actions == ["refresh"]
+    st.apply_actions(st.load_config())
+    assert not st.check_only
+
+
+def test_saving_quiet_hours_at_set_times_does_not_redraw(env):
+    st, nm, client = env
+    st.fetch_delay = 0
+    client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["09:00"]), headers=H)
+    cfg = st.apply_actions(st.load_config())
+    st.wake.clear()
+    st.cycle(cfg, datetime.now(ZoneInfo(cfg["timezone"])), None, True)
+    drawn = len(st.display.frames)
+    client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["09:00"],
+                                            quiet_start="23:00", quiet_end="03:00"), headers=H)
+    cfg = st.apply_actions(st.load_config())
+    st.wake.clear()
+    assert not st.cycle(cfg, datetime.now(ZoneInfo(cfg["timezone"])), None, True)
+    assert len(st.display.frames) == drawn
+
+
+def test_display_errors_show_inside_the_display_card(env):
+    st, nm, client = env
+    r = client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["12:00", "12:02"]),
+                    headers=H, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    card = page[page.index('id="display"'):]
+    assert "minutes between" in card[:card.index("</section>")]
+
+
+def test_quiet_hours_that_swallow_every_time_are_refused(env):
+    st, nm, client = env
+    client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["23:00"],
+                                            quiet_start="22:00", quiet_end="06:00"), headers=H)
+    assert st.load_config()["refresh_times"] == []
+
+
+def test_minutes_field_only_counts_when_sent_and_changed(env):
+    st, nm, client = env
+    data = _settings(refresh_mode="times", refresh_time=["09:00"])
+    del data["refresh_minutes"]                       # disabled field: not sent
+    client.post("/settings", data=data, headers=H)
+    assert st.load_config()["refresh_times"] == ["09:00"] and st.load_config()["refresh_minutes"] == 15
+    st.update_config(lambda c: c.update(refresh_minutes=5000, refresh_times=[]))   # hand-edited
+    client.post("/settings", data=_settings(refresh_minutes="5000"), headers=H)
+    assert st.load_config()["refresh_minutes"] == 5000
+    r = client.post("/settings", data=_settings(refresh_minutes="1.5"), headers=H, follow_redirects=True)
+    assert "5 to 1440" in r.get_data(as_text=True) or "5 till 1440" in r.get_data(as_text=True)
+
+
+def test_time_row_fragment_is_numbered_and_labelled(env):
+    st, nm, client = env
+    html = client.get("/settings/time-row?n=3").get_data(as_text=True)
+    assert 'aria-label="Tid 3"' in html and "Ta bort tom tid" in html and "required" not in html
+    assert "Tid 99" in client.get("/settings/time-row?n=5000").get_data(as_text=True)
+    assert "Tid 1" in client.get("/settings/time-row?n=abc").get_data(as_text=True)
+
+
+def test_form_names_each_remove_button_and_marks_the_first_field(env):
+    st, nm, client = env
+    st.update_config(lambda c: c.update(refresh_times=["04:00", "12:00"]))
+    page = client.get("/").get_data(as_text=True)
+    assert 'aria-label="Ta bort 04:00"' in page and 'aria-label="Ta bort 12:00"' in page
+    assert 'aria-label="Tid 1"' in page and 'aria-label="Tid 2"' in page
+    assert page.count('name="refresh_time"') == 2 and page.count('aria-label="Tid 1" required>') == 1
+    assert 'aria-label="Tid 2" required' not in page and "På bestämda tider" in page
+
+
+def test_preview_shows_the_last_drawn_frame_at_set_times(env):
+    st, nm, client = env
+    st.update_config(lambda c: c.update(refresh_times=["09:00"]))
+    cfg = st.load_config()
+    st.refresh(cfg)
+    drawn = st.last_frame
+    st.update_config(lambda c: c.update(language="en"))     # a fresh render would now differ
+    png = client.get("/preview.png").data
+    import io
+    from PIL import Image
+    assert Image.open(io.BytesIO(png)).tobytes() == drawn.tobytes()

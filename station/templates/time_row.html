@@ -1,4 +1,4 @@
 <div class="time-row">
-  <input type="time" name="refresh_time" value="{{ hhmm }}" aria-label="{{ t.time_label }}">
-  <button type="button" class="icon-btn" aria-label="{{ t.remove_time }}" hx-on:click="this.closest('.time-row').remove()">&times;</button>
+  <input type="time" name="refresh_time" value="{{ hhmm }}" aria-label="{{ t.time_label % n }}"{{ ' required' if n == 1 }}>
+  <button type="button" class="icon-btn remove-time" aria-label="{{ t.remove_time % hhmm if hhmm else t.remove_empty }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
