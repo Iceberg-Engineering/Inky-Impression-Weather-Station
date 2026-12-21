@@ -15,7 +15,7 @@ Update the status column when an item merges. One PR per item.
 | 6 | Independent review of PR #1, fixes, repo URL update, `CHANGELOG.md`, merge | done | #1, #4 | Merged 2026-12-13 without the independent review (waived by the owner); the first full project review, after round 1, covers it. |
 | 7 | Release `v2.0.0` | planned | none | Breaking: OpenWeather and the old scripts removed. |
 | 8 | Pin the WiFi MAC (`cloned-mac-address permanent`) in `wifi.add()` and `add-wifi.sh` | planned | none | Needed for routers with MAC allow lists. |
-| 9 | Pre-handover setup for the remote unit (Tailscale, WiFi, spare SD card, dashboard password, contact) | planned | none | Mostly owner actions, guided by README. |
+| 9 | Pre-handover setup for the remote unit (Tailscale, WiFi, spare SD card, dashboard password, contact) | in progress | none | Mostly owner actions, guided by README. Tailscale joined and SSH over it works (2026-12-21); WiFi, spare SD card, dashboard password and contact still to do. |
 
 ## Round 2
 
