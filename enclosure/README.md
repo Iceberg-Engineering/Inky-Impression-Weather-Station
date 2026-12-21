@@ -122,8 +122,8 @@ To unplug the cable later, tilt the plug slightly outwards as you pull: the slot
 ## Reprinting after the Pi rework
 
 Already have a build from the earlier version? Reprint the back, the pocket cap
-and the stand. Keep the bezel: it has not changed. The cable hook is no longer needed. Press
-the two new inserts into the back before you assemble.
+and the stand. Keep the bezel: it has not changed. The cable hook is no longer
+needed. Press the two new inserts into the back before you assemble.
 
 Printed the stand before its fix of 2026-12-21? Then you only need to reprint
 the stand: its front lip is now 5.7 mm (was 8) and its peg heads are smaller,
@@ -132,5 +132,5 @@ unchanged.
 
 Printed the back with the upper right keyhole already? Removing that keyhole
 (the owner's choice, since wall hanging is gone) changes only the back; the cap,
-bezel and stand are unchanged, and the cable hook is no longer needed. It is a
-cosmetic change, so reprint the back only if you want the plate closed.
+bezel and stand are unchanged. It is a cosmetic change, so reprint the back only
+if you want the plate closed.
