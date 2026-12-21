@@ -344,7 +344,7 @@ def _cut_to_fit(c, value, size, room, bold=True):
         return value
     while value and c.width(value + "…", size, bold) > room:
         value = value[:-1]
-    return value + "…"
+    return value.rstrip() + "…"
 
 
 def _fit_band_name(c, name, room):

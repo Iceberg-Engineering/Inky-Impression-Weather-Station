@@ -19,9 +19,10 @@ Impression.
 
 - A third layout, **Jämför** (compare): two places at once, the current one
   and the next in the list, each with now, today and five days. Button C
-  cycles all three layouts. Before rolling back to an older version, switch
-  the layout to Översikt or Vecka: an older station that finds Jämför saved
-  stops. (A fix in a later version makes this safe from then on.)
+  cycles all three layouts. Versions before the low-flash release (PR #7)
+  stop if Jämför is saved, so switch to Översikt or Vecka before rolling
+  back to one of them. From that release on, an unknown layout shows the
+  overview.
 - Two layouts: **overview** (now, the next 12 hours and 7 days) and **week**
   (8 days).
 - A **night mode**: automatically from sunset to sunrise, or always on or off.

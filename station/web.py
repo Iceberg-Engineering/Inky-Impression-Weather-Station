@@ -196,6 +196,10 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
                                info=info, signal=signal, version=__version__,
                                night=use_night_theme(c, loc, now),
                                drawn_layout=effective_layout(c),
+                               sources=" · ".join(dict.fromkeys(
+                                   p.upper() for p in [loc["provider"]] + (
+                                       [second_location(c)["provider"]]
+                                       if effective_layout(c) == "compare" else []))),
                                second=second_location(c) if effective_layout(c) == "compare" else None,
                                last_refresh=datetime.fromtimestamp(last, tz).strftime("%H:%M") if last else None,
                                events=list(EVENTS)[:15], stamp=int(last or 0),
