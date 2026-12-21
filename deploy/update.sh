@@ -11,8 +11,6 @@ if [ -f "$APP/config.json" ] && [ ! -f "$APP/state/config.json" ]; then
     chown weather:weather "$APP/state/config.json"
 fi
 install -m 644 "$APP/deploy/weather-station.service" "$APP/deploy/weather-netwatch.service" /etc/systemd/system/
-# the station must not draw before the clock is right (no battery clock on the Pi)
-systemctl enable systemd-time-wait-sync.service || true
 systemctl daemon-reload
 systemctl restart weather-netwatch weather-station
 systemctl --no-pager status weather-station | head -5
