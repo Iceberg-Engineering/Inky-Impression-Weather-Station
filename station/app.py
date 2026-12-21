@@ -145,8 +145,10 @@ class Station:
         def change(c):
             for action in moves:
                 if action == "next_layout":
-                    names = list(LAYOUTS)
-                    c["layout"] = names[(names.index(c["layout"]) + 1) % len(names)]
+                    # with one place "compare" is skipped (it would draw the overview), and a
+                    # stored "compare" counts as the overview it is drawn as
+                    names = [n for n in LAYOUTS if n != "compare" or second_location(c)]
+                    c["layout"] = names[(names.index(effective_layout(c)) + 1) % len(names)]
                 else:
                     step = 1 if action == "next_location" else -1
                     c["active_location"] = (c["active_location"] + step) % len(c["locations"])
@@ -191,8 +193,7 @@ class Station:
         forecast, error = self._forecast_for(loc, tz, cfg)
         second = None
         if other is not None:
-            other_tz = ZoneInfo(other.get("timezone") or cfg["timezone"])
-            second = (self._forecast_for(other, other_tz, cfg)[0], other)
+            second = (self._second_forecast(other, cfg), other)
         if hotspot and forecast is None and (second is None or second[0] is None):
             return render_setup(hotspot, cfg), schedule.other_screen("setup")
         nxt = self.upcoming_check(cfg, now)
@@ -209,6 +210,16 @@ class Station:
             warn = "stale" if any(f.stale for f in shown) else ""
         return img, schedule.summarize(forecast, loc, now, tz, cfg["language"], layout, warn,
                                        [t.strftime("%H:%M") for t in used], second)
+
+    def _second_forecast(self, other, cfg):
+        """The second place's forecast, or None. Whatever goes wrong with it (a parse error,
+        an unreadable cache) leaves its band empty and never stops the first band."""
+        try:
+            other_tz = ZoneInfo(other.get("timezone") or cfg["timezone"])
+            return self._forecast_for(other, other_tz, cfg)[0]
+        except Exception:
+            log.exception("forecast failed for %s", other.get("name"))
+            return None
 
     def _forecast_for(self, loc, tz, cfg):
         """(forecast or None, error text or None) for one place: a fresh one, else the last

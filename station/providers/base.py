@@ -23,6 +23,9 @@ class ProviderError(RuntimeError):
     pass
 
 
+FETCH_TIMEOUT = (5, 20)   # connect, read: a dead host must fail fast, not stall the buttons
+
+
 def _cache_path(url):
     return os.path.join(STATE_DIR, "cache", hashlib.sha1(url.encode()).hexdigest() + ".json")
 
@@ -52,7 +55,7 @@ def fetch_json(url, contact="", session=None):
     if cached and cached.get("last_modified"):
         headers["If-Modified-Since"] = cached["last_modified"]
     try:
-        resp = (session or requests).get(url, headers=headers, timeout=20)
+        resp = (session or requests).get(url, headers=headers, timeout=FETCH_TIMEOUT)
         if resp.status_code == 304 and cached:
             data = cached["data"]
         else:
