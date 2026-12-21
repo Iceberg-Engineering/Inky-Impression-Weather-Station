@@ -65,7 +65,7 @@ def test_unknown_choices_fall_back_to_the_defaults_and_warn_once(tmp_path, caplo
     config._warned.clear()
     path = str(tmp_path / "c.json")
     with open(path, "w") as fh:
-        json.dump({"layout": "compare", "night_mode": "dusk", "language": "fi"}, fh)
+        json.dump({"layout": "cinema", "night_mode": "dusk", "language": "fi"}, fh)
     with caplog.at_level("WARNING"):
         for _ in range(3):                             # every request loads the file again
             cfg = config.load(path)
