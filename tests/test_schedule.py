@@ -581,6 +581,20 @@ def test_info_rows_with_the_hotspot_fit_above_the_rule():
     b = render.render_info(info, cfg, NOW, "x", hotspot=hs)
     assert a.size == b.size == (800, 480) and a.tobytes() != b.tobytes()
     assert len(b.crop((0, 421, 800, 423)).getcolors()) == 1     # the last row stays above the rule
+    # no IP at all: the row is left out and the roomier step is used, still above the rule
+    c = render.render_info(dict(info, ips=[]), cfg, NOW, "x", hotspot=hs)
+    assert len(c.crop((0, 421, 800, 423)).getcolors()) == 1 and c.tobytes() != b.tobytes()
+
+
+def test_info_hotspot_rows_read_as_steps_and_the_local_address_is_left_out(monkeypatch):
+    cfg = config.load("/nonexistent.json")
+    said = []
+    real = render.Canvas.text
+    monkeypatch.setattr(render.Canvas, "text", lambda self, xy, text, *a, **k: said.append(text) or real(self, xy, text, *a, **k))
+    hs = {"ssid": "S", "password": "p", "url": "http://10.42.0.1:8080"}
+    render.render_info({"hostname": "v", "ips": ["1.2.3.4"], "ssid": "Hemma"}, cfg, NOW, "x", hotspot=hs)
+    assert "1. Anslut till" in said and "2. Lösenord" in said and "3. Öppna" in said
+    assert "http://v.local:8080" not in said and "Host" not in said
 
 
 def test_error_does_not_replace_a_good_picture_but_rolls_the_day(setup):

@@ -345,26 +345,27 @@ def render_info(info, cfg, now, version, drawn=False, hotspot=None):
            anchor="rm")
     c.hline(70)
     ts = info.get("tailscale")
-    rows = [
-        (s["network"], info.get("ssid") or s["no_wifi"]),
-        ("IP", ", ".join(info.get("ips") or []) or "–"),
-        (s["remote"], ("%s  %s" % (ts.get("name") or "", ts.get("ip") or "")).strip()
-         if ts else s["not_connected"]),
-        (s["dashboard"], "http://%s.local:8080" % info.get("hostname", "")),
-        ("Host", info.get("hostname", "")),
-        ("Version", version),
-    ]
-    step, y = 52, 110
+    ips = ", ".join(info.get("ips") or [])
+    rows = [(s["network"], info.get("ssid") or s["no_wifi"])]
+    if ips or not hotspot:
+        rows.append(("IP", ips or "–"))
+    rows.append((s["remote"], ("%s  %s" % (ts.get("name") or "", ts.get("ip") or "")).strip()
+                 if ts else s["not_connected"]))
     if hotspot:
-        # the setup network's details too, closer together to make room (the host name is
-        # in the dashboard address anyway)
-        rows = rows[:4] + [
+        # the setup network's details as steps; the .local address does not work from it
+        rows += [
             (s["hotspot"], hotspot.get("ssid", "")),
             (s["password"], hotspot.get("password", "")),
             (s["address"], hotspot.get("url") or "http://10.42.0.1:8080"),
             ("Version", version),
         ]
-        step, y = 44, 100
+    else:
+        rows += [
+            (s["dashboard"], "http://%s.local:8080" % info.get("hostname", "")),
+            ("Host", info.get("hostname", "")),
+            ("Version", version),
+        ]
+    step, y = (52, 110) if len(rows) <= 6 else (46, 100)   # seven rows need a tighter step
     for label, value in rows:
         c.text((24, y), label, 26, anchor="lm")
         c.text((230, y), value, 28, bold=True, anchor="lm")
