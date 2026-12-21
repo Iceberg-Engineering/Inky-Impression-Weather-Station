@@ -124,7 +124,7 @@ def test_redirect_anchor_must_be_a_plain_section(env, anchor):
     assert r.headers["Location"] in ("/", "http://localhost/")
 
 
-@pytest.mark.parametrize("field,value", [("layout", "compare"), ("night_mode", "dusk"), ("language", "fi")])
+@pytest.mark.parametrize("field,value", [("layout", "cinema"), ("night_mode", "dusk"), ("language", "fi")])
 def test_settings_form_still_refuses_unknown_choices(env, field, value):
     st, nm, client = env
     data = {"layout": "overview", "night_mode": "auto", "language": "sv", "refresh_minutes": "15",
