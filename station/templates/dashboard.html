@@ -188,10 +188,23 @@
     <fieldset><legend>{{ t.night_mode }}</legend>
       <div class="seg">{% for m in ['auto','on','off'] %}<label><input type="radio" name="night_mode" value="{{ m }}" {{ 'checked' if c.night_mode == m }}>{{ 'Auto' if m == 'auto' else t[m] }}</label>{% endfor %}</div>
     </fieldset>
+    <fieldset class="refresh-mode"><legend>{{ t.redraw }}</legend>
+      <div class="seg">
+        <label><input type="radio" name="refresh_mode" value="interval" {{ 'checked' if not c.refresh_times }}>{{ t.every_n }}</label>
+        <label><input type="radio" name="refresh_mode" value="times" {{ 'checked' if c.refresh_times }}>{{ t.at_times }}</label>
+      </div>
+      <label class="field only-interval">{{ t.refresh_minutes }}<input type="number" name="refresh_minutes" min="5" max="1440" value="{{ c.refresh_minutes }}"></label>
+      <div class="only-times">
+        <div id="time-list" class="list">
+          {% for hhmm in (c.refresh_times or ['']) %}{% include 'time_row.html' %}{% endfor %}
+        </div>
+        <div class="actions"><button type="button" class="btn" hx-get="{{ url_for('time_row') }}" hx-target="#time-list" hx-swap="beforeend">{{ t.add_time }}</button></div>
+        <p class="hint">{{ t.times_hint }}</p>
+      </div>
+    </fieldset>
     <div class="grid">
       <label class="field">{{ t.quiet }}<input type="time" name="quiet_start" value="{{ c.quiet_hours.start }}"></label>
       <label class="field">{{ t.and }}<input type="time" name="quiet_end" value="{{ c.quiet_hours.end }}"></label>
-      <label class="field">{{ t.refresh_minutes }}<input type="number" name="refresh_minutes" min="5" max="240" value="{{ c.refresh_minutes }}"></label>
       <label class="field">{{ t.rotate }}<select name="rotate">{% for r in [0, 180] %}<option value="{{ r }}" {{ 'selected' if c.display.rotate == r }}>{{ r }}°</option>{% endfor %}</select></label>
       <label class="field">{{ t.language }}<select name="language"><option value="sv" {{ 'selected' if c.language == 'sv' }}>Svenska</option><option value="en" {{ 'selected' if c.language == 'en' }}>English</option></select></label>
       <label class="field">{{ t.contact }}<input type="email" name="contact" value="{{ c.contact }}" autocomplete="email"></label>
