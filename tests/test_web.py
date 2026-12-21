@@ -145,12 +145,17 @@ def test_item_ids_follow_the_item_not_the_row(env):
     st, nm, client = env
     client.post("/locations/add", data={"name": "Sundsvall", "lat": "62.39", "lon": "17.31",
                                         "provider": "smhi"}, headers=H)
-    ids = lambda: set(re.findall(r'id="(loc-(?:up|down|show|delete|provider)-[0-9a-f]{8})"',
-                                 client.get("/").get_data(as_text=True)))
-    before = ids()
+    def rows():
+        # (place name, its provider select's id) per row of the location list, in order
+        page = client.get("/").get_data(as_text=True)
+        return re.findall(r'<div class="name">([^<]+)</div>.*?id="(loc-provider-[^"]+)"', page, re.S)
+    before = rows()
+    assert before[1][0] == "Sundsvall"
     client.post("/locations/1/up", headers=H)
-    after = ids()
-    assert {i for i in before if i.startswith("loc-provider")} == {i for i in after if i.startswith("loc-provider")}
+    after = rows()
+    assert after[0][0] == "Sundsvall"
+    assert dict(after)["Sundsvall"] == dict(before)["Sundsvall"]   # the id moved with the place
+    assert after[1][1] != before[1][1]                             # the row it left has another id
 
 
 def test_refused_display_save_lands_on_the_error(env):

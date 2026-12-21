@@ -99,7 +99,7 @@
         return;
       }
       // "Saved." goes after a few seconds, longer for a long message; not while it is read
-      function arm() { clearTimeout(t._t); t._t = setTimeout(function () { dismiss(t); }, Math.max(4000, 70 * t.textContent.length)); }
+      function arm() { clearTimeout(t._t); t._t = setTimeout(function () { dismiss(t); }, 2000 + 100 * t.textContent.length); }
       t.addEventListener("mouseenter", function () { clearTimeout(t._t); });
       t.addEventListener("focusin", function () { clearTimeout(t._t); });
       t.addEventListener("mouseleave", arm);
