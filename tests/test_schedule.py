@@ -816,8 +816,9 @@ def test_header_follows_the_station_zone_not_the_places():
     fc = forecast()
     fc.fetched = datetime(2026, 10, 19, 15, 30, tzinfo=ZoneInfo("UTC"))   # 17:30 here, 00:30 there
     here = render.render(fc, LOC, NOW, TZ, clock_tz=TZ)
-    there = render.render(fc, LOC, NOW, tokyo, clock_tz=TZ)
-    assert here.crop((0, 0, 800, 72)).tobytes() == there.crop((0, 0, 800, 72)).tobytes()
+    there = render.render(fc, LOC, NOW.astimezone(tokyo), tokyo, clock_tz=TZ)   # as compose() does
+    left = (0, 46, 400, 72)        # the note; the date on the right follows the place
+    assert here.crop(left).tobytes() == there.crop(left).tobytes()
     assert _left_note_ink(here) > 0
 
 

@@ -220,9 +220,10 @@ class Station:
         return img
 
     def refresh_if_changed(self, cfg, hotspot=None):
-        """A scheduled redraw in interval mode: draw unless the new frame is pixel-identical
-        to the one on the panel (same size, rotation and saturation) and skip it if there is no
-        visible change. A full refresh flashes, so one that changes nothing is skipped. Nothing is written to the SD card."""
+        """A scheduled redraw in interval mode: skip it if there is no visible change from
+        the frame on the panel (same size, rotation and saturation). A full refresh
+        flashes, so one that changes nothing is skipped. Nothing is written to the SD
+        card."""
         img, summary = self.compose(cfg, hotspot=hotspot, force_setup=False)
         shown = self.last_frame
         if (shown is not None and shown.size == img.size
