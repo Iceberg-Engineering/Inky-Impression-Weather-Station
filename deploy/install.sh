@@ -49,6 +49,9 @@ printf '[Journal]\nSystemMaxUse=50M\n' > /etc/systemd/journald.conf.d/weather-st
 echo "== automatic security updates"
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
+echo "== wait for the real time at boot (the Pi has no battery clock)"
+systemctl enable systemd-time-wait-sync.service || true
+
 echo "== services"
 install -m 644 "$APP/deploy/weather-station.service" /etc/systemd/system/
 install -m 644 "$APP/deploy/weather-netwatch.service" /etc/systemd/system/
