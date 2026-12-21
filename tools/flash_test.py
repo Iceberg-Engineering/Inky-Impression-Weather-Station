@@ -42,6 +42,8 @@ COLOURS = [(0, 0, 0), (255, 255, 255), (255, 0, 0), (255, 255, 0)]
 SMALL = (300, 145, 200, 190)    # x, y, w, h
 MEDIUM = (200, 120, 400, 240)
 
+RESTART = "Now start the station again: sudo systemctl start weather-station"
+
 STEPS = {
     1: ("NORMAL full redraw", "NORMAL", None),
     2: ("MEDIUM full redraw", "MEDIUM", None),
@@ -63,7 +65,7 @@ def font(size):
         return ImageFont.load_default()
 
 
-def pattern(size, phase):
+def pattern(size, phase=0):
     """Big blocks of the four colours; the colours rotate with `phase`."""
     w, h = size
     img = Image.new("RGB", size, COLOURS[1])
@@ -76,9 +78,18 @@ def pattern(size, phase):
     return img
 
 
-def label(img, box, step, invert=False, corner=False):
+def shifted(img):
+    """Every pure colour moved one place along COLOURS, so every pixel changes."""
+    lut = {COLOURS[i]: COLOURS[(i + 1) % 4] for i in range(4)}
+    out = Image.new("RGB", img.size)
+    out.putdata([lut.get(px, COLOURS[1]) for px in img.getdata()])
+    return out
+
+
+def label(img, box, step, prev, corner=False):
     """Big step number on a plate; centred in `box` (x, y, w, h), or in its
-    top-left corner when `corner` is set. `invert` swaps plate and digit colours."""
+    top-left corner when `corner` is set. The plate colour is one that was not
+    under it in `prev` (the frame on the panel now), so the plate changes too."""
     x, y, w, h = box
     d = ImageDraw.Draw(img)
     size = max(min(h // 4 if corner else h - 20, 160), 20)
@@ -97,10 +108,12 @@ def label(img, box, step, invert=False, corner=False):
     pad = 8 if corner else 20
     pw, ph = tw + 2 * pad, th + 2 * pad
     px, py = (x, y) if corner else (x + (w - pw) // 2, y + (h - ph) // 2)
-    plate, ink = (COLOURS[0], COLOURS[1]) if invert else (COLOURS[1], COLOURS[0])
+    old = set(prev.crop((px, py, px + pw + 1, py + ph + 1)).getdata())
+    plate = next((c for c in COLOURS if c not in old), COLOURS[0])
+    ink = COLOURS[1] if plate in (COLOURS[0], COLOURS[2]) else COLOURS[0]
     d.rectangle([px, py, px + pw, py + ph], fill=plate, outline=ink, width=4)
     if tile is not None:
-        if invert:
+        if ink == COLOURS[1]:
             tile = tile.point(lambda v: 255 - v)
         img.paste(tile, (px + pad, py + pad))
     else:
@@ -139,7 +152,7 @@ def parse_steps(text):
     except ValueError:
         steps = []
     if not steps or any(s not in STEPS for s in steps):
-        sys.exit("--steps takes numbers from 1 to 5, e.g. --steps 1,4")
+        sys.exit("--steps takes numbers from 1 to 5, e.g. --steps 1,4\n" + RESTART)
     return steps
 
 
@@ -159,7 +172,7 @@ def main(argv=None):
         ver = None
     print("inky version: %s" % (ver or "not found"))
     if ver is None:
-        sys.exit("The inky library is not installed in this Python; use the station venv.")
+        sys.exit("The inky library is not installed in this Python; use the station venv.\n" + RESTART)
     if version_tuple(ver) < (2, 7, 1):
         print("WARNING: inky %s is older than 2.7.1; partial refresh may be missing "
               "(set_region arrived in 2.7.0), and a refresh in a cold room may time out and "
@@ -173,8 +186,7 @@ def main(argv=None):
         print("panel: %s %dx%d" % (cls.__name__, *panel.resolution))
         has_region = hasattr(panel, "set_region") and hasattr(panel, "reset_region")
 
-        current = Image.new("RGB", (W, H), COLOURS[1])
-        phase = 0
+        current = pattern((W, H), 0)
         for n in steps:
             title, speed_name, region = STEPS[n]
             if speed_name and not hasattr(cls, speed_name):
@@ -185,15 +197,14 @@ def main(argv=None):
                 print("step %d skipped: this inky has no set_region()" % n)
                 results.append((n, title, "skipped (no set_region)"))
                 continue
-            phase += 1
             if region:
                 x, y, w, h = region
                 img = current.copy()
-                img.paste(pattern((w, h), phase), (x, y))
-                label(img, region, n, invert=bool(phase % 2), corner=True)
+                img.paste(shifted(current.crop((x, y, x + w, y + h))), (x, y))
+                label(img, region, n, current, corner=True)
             else:
-                img = pattern((W, H), phase)
-                label(img, (0, 0, W, H), n, invert=bool(phase % 2))
+                img = shifted(current)
+                label(img, (0, 0, W, H), n, current)
 
             print("\n=== Step %d: %s ===" % (n, title))
             if not args.yes:
@@ -214,6 +225,7 @@ def main(argv=None):
             except Exception as exc:
                 print("step %d FAILED: %s: %s" % (n, type(exc).__name__, exc))
                 results.append((n, title, "FAILED (%s)" % type(exc).__name__))
+                code = 1
                 continue
             finally:
                 if region:
@@ -235,7 +247,7 @@ def main(argv=None):
         print("\nSummary")
         for n, title, res in results:
             print("  %d  %-48s %s" % (n, title, res))
-        print("\nNow start the station again: sudo systemctl start weather-station")
+        print("\n" + RESTART)
     return code
 
 
