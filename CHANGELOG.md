@@ -82,5 +82,8 @@ Impression.
   tab bar on a phone, and fades after a few seconds. It no longer pushes the
   page down. Errors stay until you close them, and screen readers announce
   both.
+- **An unknown layout in the settings no longer stops the station.** It
+  shows the overview instead (this makes going back to this version safe
+  after trying a newer one).
 - After removing or showing a location or a WiFi network, the keyboard focus
   stays in that list.

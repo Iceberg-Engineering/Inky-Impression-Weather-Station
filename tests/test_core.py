@@ -78,7 +78,6 @@ def test_config_roundtrip(tmp_path):
 @pytest.mark.parametrize("bad", [
     {"locations": []},
     {"locations": [{"name": "X", "lat": 99, "lon": 0}]},
-    {"layout": "nope"},
     {"refresh_minutes": 1},
 ])
 def test_config_rejects(bad, tmp_path):
