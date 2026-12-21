@@ -71,7 +71,7 @@ def parse_clock(value):
     if not isinstance(value, str):
         return None
     parts = value.strip().split(":")
-    if len(parts) != 2 or not all(p.isdigit() and len(p) <= 2 for p in parts):
+    if len(parts) != 2 or not all(p.isascii() and p.isdigit() and len(p) <= 2 for p in parts):
         return None
     h, m = int(parts[0]), int(parts[1])
     return h * 60 + m if h < 24 and m < 60 and len(parts[1]) == 2 else None
@@ -79,6 +79,8 @@ def parse_clock(value):
 
 def clean_times(values):
     """Normalise a list of "HH:MM" strings: zero-padded, sorted, no duplicates."""
+    if values is None:
+        return []  # a hand-edited "refresh_times": null
     if not isinstance(values, list):
         raise ConfigError("refresh_times must be a list of HH:MM times")
     minutes = set()
@@ -96,6 +98,14 @@ def clean_times(values):
     if gaps and min(gaps) < MIN_TIME_GAP:
         raise ConfigError("refresh_times: keep at least %d minutes between times" % MIN_TIME_GAP)
     return ["%02d:%02d" % divmod(m, 60) for m in ordered]
+
+
+def in_quiet_window(quiet, minutes):
+    """Is `minutes` after midnight inside quiet_hours {"start", "end"} ("HH:MM")?"""
+    start, end = parse_clock((quiet or {}).get("start")), parse_clock((quiet or {}).get("end"))
+    if start is None or end is None or start == end:
+        return False
+    return start <= minutes < end if start < end else (minutes >= start or minutes < end)
 
 
 def validate(cfg):
@@ -122,7 +132,10 @@ def validate(cfg):
             raise ConfigError("%s must be one of %s" % (key, ", ".join(allowed)))
     if not isinstance(cfg.get("refresh_minutes"), (int, float)) or cfg["refresh_minutes"] < 5:
         raise ConfigError("refresh_minutes must be at least 5")
-    cfg["refresh_times"] = clean_times(cfg.get("refresh_times", []))
+    cfg["refresh_times"] = clean_times(cfg.get("refresh_times"))
+    if cfg["refresh_times"] and all(in_quiet_window(cfg.get("quiet_hours"), parse_clock(t))
+                                    for t in cfg["refresh_times"]):
+        raise ConfigError("refresh_times: at least one time must fall outside the quiet hours")
     if cfg["display"].get("model", "auto") not in DISPLAY_MODELS:
         raise ConfigError("display.model must be one of %s" % ", ".join(DISPLAY_MODELS))
     if cfg["display"].get("rotate") not in (0, 90, 180, 270):
