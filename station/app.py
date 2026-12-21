@@ -7,12 +7,11 @@ import time
 from datetime import datetime, time as dtime
 from zoneinfo import ZoneInfo
 
-from . import __version__, buttons, netinfo
+from . import __version__, buttons, netinfo, schedule
 from . import config as cfgmod
 from .display import open_display
 from .providers import ProviderError, get_forecast
 from .render import LAYOUTS, render, render_info, render_setup
-from .sun import is_daylight
 
 log = logging.getLogger("station")
 
@@ -34,13 +33,15 @@ def in_quiet_hours(cfg, now):
     return start <= t < end if start < end else (t >= start or t < end)
 
 
-def use_night_theme(cfg, location, now):
+def use_night_theme(cfg, location, now, until=None):
+    """`until` is the next check time in set-times mode: the screen then keeps its theme
+    for the whole stretch up to it, so "auto" looks at that stretch and not at this moment."""
     mode = cfg["night_mode"]
     if mode == "on":
         return True
     if mode == "off":
         return False
-    return not is_daylight(now, location["lat"], location["lon"])
+    return schedule.theme_is_night(location, now, until)
 
 
 SETTLE = 1.5     # wait for more presses before a redraw, so A-A-A skips two places
@@ -48,8 +49,16 @@ CHECK_EVERY = 60  # how often to look for hotspot changes between redraws
 
 
 class Station:
-    def __init__(self, config_path=cfgmod.DEFAULT_PATH, display=None):
+    def __init__(self, config_path=cfgmod.DEFAULT_PATH, display=None, state_dir=cfgmod.STATE_DIR):
         self.config_path = config_path
+        self.state_dir = state_dir      # where the summary of the screen is kept; None = nowhere
+        # what is on the panel, for the "has it changed" rule; survives a restart
+        self.shown = schedule.load_state(state_dir) if state_dir else None
+        self.next_check = None          # set-times mode: when to look next
+        self._primed = False            # False until the first check after start
+        self._times = None
+        self.next_due = 0.0             # interval mode: epoch seconds of the next redraw
+        self.last_hotspot = None        # hotspot state on the panel
         self.display = display or open_display()
         self.wake = threading.Event()   # set by buttons or the dashboard to redraw now
         self.forecasts = {}             # last good forecast per location
@@ -100,14 +109,24 @@ class Station:
         return cfg
 
     # --- drawing ------------------------------------------------------------
-    def frame(self, cfg, now=None, hotspot=None):
+    def upcoming_check(self, cfg, now):
+        """The next check time in set-times mode (skipping quiet hours), else None."""
+        times = schedule.parse_times(cfg["refresh_times"])
+        if not times:
+            return None
+        local = now.astimezone(ZoneInfo(cfg["timezone"]))
+        return schedule.next_check(times, local, skip=lambda dt: in_quiet_hours(cfg, dt))
+
+    def compose(self, cfg, now=None, hotspot=None):
+        """Build the next frame. Returns (image, summary of what it shows)."""
         loc = cfgmod.active_location(cfg)
         tz = ZoneInfo(loc.get("timezone") or cfg["timezone"])
         now = (now or datetime.now(tz)).astimezone(tz)
         if hotspot:
-            return render_setup(hotspot, cfg)
+            return render_setup(hotspot, cfg), schedule.other_screen("setup")
         if self.showing_info:
-            return render_info(netinfo.summary(), cfg, now, __version__)
+            return (render_info(netinfo.summary(), cfg, now, __version__),
+                    schedule.other_screen("info"))
         key = (loc["name"], loc["lat"], loc["lon"], loc["provider"])
         error = None
         try:
@@ -116,69 +135,100 @@ class Station:
             log.error("forecast failed for %s: %s", loc["name"], exc)
             error = str(exc)
         forecast = self.forecasts.get(key)
-        return render(forecast, loc, now, tz, lang=cfg["language"], layout=cfg["layout"],
-                      night=use_night_theme(cfg, loc, now),
-                      error=error if forecast is None else None)
+        nxt = self.upcoming_check(cfg, now)
+        img = render(forecast, loc, now, tz, lang=cfg["language"], layout=cfg["layout"],
+                     night=use_night_theme(cfg, loc, now, nxt),
+                     error=error if forecast is None else None, next_check=nxt)
+        warn = "error" if (error and forecast is None) else ("stale" if forecast and forecast.stale else "")
+        return img, schedule.summarize(forecast, loc, now, tz, cfg["language"], cfg["layout"], warn)
 
-    def refresh(self, cfg=None, hotspot=None, force=True):
-        """Draw a frame and send it to the panel.
+    def frame(self, cfg, now=None, hotspot=None):
+        return self.compose(cfg, now, hotspot)[0]
 
-        A Spectra 6 panel flashes through its colours for ~30 s on every
-        update, so unless force is set, a frame identical to the one already
-        on the panel is not sent again.
-        """
-        cfg = cfg or self.load_config()
-        img = self.frame(cfg, hotspot=hotspot)
-        rotate, saturation = cfg["display"]["rotate"], cfg["display"]["saturation"]
-        h = hashlib.sha1(repr((img.mode, img.size, rotate, saturation)).encode())
-        h.update(img.tobytes())
-        fingerprint = h.digest()
-        if not force and fingerprint == self.last_frame:
-            log.info("frame unchanged, leaving the panel alone")
-            return img
-        self.display.show(img, rotate=rotate, saturation=saturation)
+    def show(self, cfg, img, summary):
+        self.display.show(img, rotate=cfg["display"]["rotate"],
+                          saturation=cfg["display"]["saturation"])
         self.last_refresh = time.time()
-        self.last_frame = fingerprint
+        self.shown = summary
+        # Remember what the panel shows, so a restart does not redraw an unchanged screen.
+        # Only in set-times mode: interval mode redraws every time anyway.
+        if cfg["refresh_times"] and self.state_dir:
+            schedule.save_state(self.state_dir, summary)
+
+    def refresh(self, cfg=None, hotspot=None):
+        """Draw now, whatever the screen looked like before."""
+        cfg = cfg or self.load_config()
+        img, summary = self.compose(cfg, hotspot=hotspot)
+        self.show(cfg, img, summary)
         return img
 
-    @staticmethod
-    def setup_hotspot(last_hotspot):
-        """The hotspot to show the setup screen for, or None for the weather.
+    def check(self, cfg, now, hotspot=None):
+        """Set-times mode: draw only if the screen would look noticeably different."""
+        img, summary = self.compose(cfg, now, hotspot)
+        reason = schedule.noticeable_change(self.shown, summary)
+        if reason is None:
+            log.info("no noticeable change, the panel stays as it is")
+            return False
+        log.info("redrawing: %s", reason)
+        self.show(cfg, img, summary)
+        return True
 
-        With nobody connected, netwatch drops the hotspot every few minutes so
-        NetworkManager can retry the saved networks. Keep the setup screen up
-        through that retry until WiFi is actually connected, instead of
-        flashing the panel to an offline weather screen and back.
-        """
-        hotspot = netinfo.hotspot()
-        if hotspot is None and last_hotspot and not netinfo.wifi_connected():
-            return last_hotspot
-        return hotspot
+    # --- the loop -----------------------------------------------------------
+    @staticmethod
+    def _attempt(draw, *args):
+        """Run one draw; a bad frame must not stop the schedule or kill the service."""
+        try:
+            return bool(draw(*args))
+        except Exception:
+            log.exception("refresh failed")
+            return False
+
+    def cycle(self, cfg, now, hotspot, forced):
+        """One pass of the loop: decide whether to draw, and when to look next."""
+        quiet = in_quiet_hours(cfg, now)
+        times = schedule.parse_times(cfg["refresh_times"])
+        if times != self._times:           # mode or times edited: look again at once
+            self._times, self._primed = times, False
+        drawn = False
+        if times:
+            due = not self._primed or (self.next_check is not None and now >= self.next_check)
+            if forced:
+                drawn = self._attempt(lambda: self.refresh(cfg, hotspot) is not None)
+            elif due and not quiet:
+                drawn = self._attempt(self.check, cfg, now, hotspot)
+            if due or forced:
+                self._primed = True
+                self.next_check = self.upcoming_check(cfg, now)
+        else:
+            due = now.timestamp() >= self.next_due
+            if forced or schedule.hotspot_redraw_now(False, quiet, hotspot, self.last_hotspot) \
+                    or (due and not quiet):
+                drawn = self._attempt(lambda: self.refresh(cfg, hotspot) is not None)
+            if due or forced:
+                # next redraw on the next whole interval (…:00, :15, :30, :45)
+                step = int(cfg["refresh_minutes"]) * 60
+                self.next_due = now.timestamp() + step - (now.minute * 60 + now.second) % step
+        if drawn:
+            self.last_hotspot = hotspot
+        return drawn
+
+    def sleep_for(self, cfg, now):
+        if cfg["refresh_times"] and self.next_check is not None:
+            return max(1, min(CHECK_EVERY, (self.next_check - now).total_seconds()))
+        if cfg["refresh_times"]:
+            return CHECK_EVERY
+        return max(1, min(CHECK_EVERY, self.next_due - now.timestamp()))
 
     def run(self):
-        next_due = 0.0
-        last_hotspot = None
         while True:
             forced = self.wake.is_set()
             if forced:
                 time.sleep(SETTLE)
                 self.wake.clear()
             cfg = self.apply_actions(self.load_config())
-            tz = ZoneInfo(cfg["timezone"])
-            now = datetime.now(tz)
-            hotspot = self.setup_hotspot(last_hotspot)
-            due = time.time() >= next_due
-            if forced or hotspot != last_hotspot or (due and not in_quiet_hours(cfg, now)):
-                try:
-                    self.refresh(cfg, hotspot, force=forced)
-                except Exception:  # never let one bad frame kill the service
-                    log.exception("refresh failed")
-                last_hotspot = hotspot
-            if due or forced:
-                # next redraw on the next whole interval (…:00, :15, :30, :45)
-                step = int(cfg["refresh_minutes"]) * 60
-                next_due = time.time() + step - (now.minute * 60 + now.second) % step
-            self.wake.wait(timeout=max(1, min(CHECK_EVERY, next_due - time.time())))
+            now = datetime.now(ZoneInfo(cfg["timezone"]))
+            self.cycle(cfg, now, netinfo.hotspot(), forced)
+            self.wake.wait(timeout=self.sleep_for(cfg, datetime.now(ZoneInfo(cfg["timezone"]))))
 
 
 def main(argv=None):
@@ -191,7 +241,8 @@ def main(argv=None):
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     model = cfgmod.load(args.config)["display"].get("model", "auto")
-    station = Station(args.config, open_display(args.preview, model))
+    station = Station(args.config, open_display(args.preview, model),
+                      state_dir=None if args.preview else cfgmod.STATE_DIR)
     if args.once or args.preview:
         station.refresh(hotspot=netinfo.hotspot())
         return

@@ -103,17 +103,37 @@ def _day_name(d, lang, today):
     return s["days"][d.weekday()]
 
 
-def _header(c, location, now, lang, forecast, error):
+def _header(c, location, now, lang, forecast, error, next_check=None):
+    """Date and place. With `next_check` (set-times mode) there is no clock, since a
+    ticking clock would make every frame differ: the right side says when the forecast
+    was fetched and when the screen may next change instead."""
     s = strings(lang)
-    c.text((16, 34), location["name"], 40, bold=True, anchor="lm")
-    stamp = "%s %d %s  %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1],
-                              now.strftime("%H:%M"))
-    c.text((WIDTH - 16, 34), stamp, 34, bold=True, anchor="rm")
-    if error:
-        c.text((WIDTH // 2, 62), s["error"], 18, role="warn", anchor="ms")
-    elif forecast and forecast.stale:
-        c.text((WIDTH // 2, 62), s["offline"], 18, role="warn", anchor="ms")
+    y = 34 if next_check is None else 28  # leave room for the second line
+    c.text((16, y), location["name"], 40, bold=True, anchor="lm")
+    stamp = "%s %d %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1])
+    warn = s["error"] if error else (s["offline"] if forecast and forecast.stale else None)
+    if next_check is None:
+        c.text((WIDTH - 16, 34), "%s  %s" % (stamp, now.strftime("%H:%M")), 34, bold=True,
+               anchor="rm")
+        if warn:
+            c.text((WIDTH // 2, 62), warn, 18, role="warn", anchor="ms")
+    else:
+        c.text((WIDTH - 16, y), stamp, 34, bold=True, anchor="rm")
+        if warn:
+            c.text((16, 64), warn, 18, role="warn", anchor="ls")
+        c.text((WIDTH - 16, 64), header_note(forecast, next_check, lang), 18, anchor="rs")
     c.hline(70)
+
+
+def header_note(forecast, next_check, lang):
+    """"Updated 09:00 · next possible refresh 12:00" (either part is left out if unknown)."""
+    s = strings(lang)
+    parts = []
+    if forecast is not None:
+        parts.append("%s %s" % (s["updated"], forecast.fetched.astimezone(next_check.tzinfo)
+                                .strftime("%H:%M")))
+    parts.append("%s %s" % (s["next_possible"], next_check.strftime("%H:%M")))
+    return " · ".join(parts)
 
 
 def _sun_row(c, xy, location, now, tz, lang):
@@ -143,6 +163,19 @@ def _days_from(forecast, today, n):
     return [d for d in forecast.days if d.date >= today][:n]
 
 
+def overview_hours(forecast, now):
+    """The points the overview's hourly strip draws from: (all upcoming, first 12 hourly ones)."""
+    utc_now = now.astimezone(timezone.utc)
+    upcoming = [p for p in forecast.points if p.time > utc_now - timedelta(minutes=30)]
+    window = [p for p in upcoming if (p.precip_to - p.precip_from) <= timedelta(hours=1)][:12]
+    return upcoming, window
+
+
+def hour_rain(upcoming, p):
+    """Millimetres shown under an hourly column: the two hours from `p`."""
+    return sum(q.precip_mm for q in upcoming if p.time <= q.time < p.time + timedelta(hours=2))
+
+
 def layout_overview(c, forecast, location, now, tz, lang, night):
     cur = _current_point(forecast, now)
     # Now panel
@@ -163,9 +196,8 @@ def layout_overview(c, forecast, location, now, tz, lang, night):
     c.vline(345, 80, 320)
 
     # Next hours, every second hour
-    utc_now = now.astimezone(timezone.utc)
-    upcoming = [p for p in forecast.points if p.time > utc_now - timedelta(minutes=30)]
-    hourly = [p for p in upcoming if (p.precip_to - p.precip_from) <= timedelta(hours=1)][:12:2]
+    upcoming, window = overview_hours(forecast, now)
+    hourly = window[::2]
     col = (WIDTH - 355) / 6
     for i, p in enumerate(hourly):
         cx = 355 + col * i + col / 2
@@ -173,7 +205,7 @@ def layout_overview(c, forecast, location, now, tz, lang, night):
         c.text((cx, 98), local.strftime("%H"), 24, bold=True, anchor="mm")
         c.weather_icon((cx, 160), p.symbol, 46, dark(p.time))
         c.text((cx, 222), _deg(p.temp), 28, bold=True, anchor="mm")
-        rain = sum(q.precip_mm for q in upcoming if p.time <= q.time < p.time + timedelta(hours=2))
+        rain = hour_rain(upcoming, p)
         if rain >= 0.1:
             c.text((cx, 256), "%.1f" % rain, 20, role="rain", anchor="mm")
             c.text((cx, 280), "mm", 16, role="rain", anchor="mm")
@@ -225,10 +257,14 @@ def layout_week(c, forecast, location, now, tz, lang, night):
 LAYOUTS = {"overview": layout_overview, "week": layout_week}
 
 
-def render(forecast, location, now, tz, lang="sv", layout="overview", night=False, error=None):
-    """Return a PIL image. `forecast` may be None when nothing has ever been fetched."""
+def render(forecast, location, now, tz, lang="sv", layout="overview", night=False, error=None,
+           next_check=None):
+    """Return a PIL image. `forecast` may be None when nothing has ever been fetched.
+
+    `next_check` (an aware datetime) switches the header to set-times mode: no clock,
+    but "updated" and "next possible refresh"."""
     c = Canvas("night" if night else "day")
-    _header(c, location, now, lang, forecast, error)
+    _header(c, location, now, lang, forecast, error, next_check)
     if forecast and forecast.points:
         LAYOUTS.get(layout, layout_overview)(c, forecast, location, now, tz, lang, night)
     else:
