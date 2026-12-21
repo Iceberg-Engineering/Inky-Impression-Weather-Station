@@ -266,8 +266,8 @@ def layout_overview(c, forecast, location, now, tz, lang, night):
         c.text((cx, 222), _deg(p.temp), 28, bold=True, anchor="mm")
         rain = hour_rain(upcoming, p)
         if rain >= 0.1:
-            c.text((cx, 256), "%.1f" % rain, 20, role="rain", anchor="mm")
-            c.text((cx, 280), "mm", 16, role="rain", anchor="mm")
+            c.text((cx, 258), "%.1f" % rain, 24, role="rain", bold=True, anchor="mm")
+            c.text((cx, 284), "mm", 20, role="rain", bold=True, anchor="mm")
 
     # Coming days
     c.hline(330)
@@ -280,11 +280,11 @@ def layout_overview(c, forecast, location, now, tz, lang, night):
         weekend = d.date.weekday() >= 5
         c.text((cx, 352), _day_name(d.date, lang, today), 26, role="weekend" if weekend else "fg",
                bold=True, anchor="mm")
-        c.weather_icon((cx, 400), d.symbol, 48, False)
-        c.text((cx - 4, 446), _deg(d.tmax), 24, role="tmax", bold=True, anchor="rm")
-        c.text((cx + 4, 446), _deg(d.tmin), 24, role="tmin", bold=True, anchor="lm")
+        c.weather_icon((cx, 396), d.symbol, 48, False)
+        c.text((cx - 4, 442), _deg(d.tmax), 24, role="tmax", bold=True, anchor="rm")
+        c.text((cx + 4, 442), _deg(d.tmin), 24, role="tmin", bold=True, anchor="lm")
         if _mm(d.precip_mm):
-            c.text((cx, 470), _mm(d.precip_mm), 16, role="rain", anchor="mm")
+            c.text((cx, 467), _mm(d.precip_mm), 20, role="rain", bold=True, anchor="mm")
 
 
 def layout_week(c, forecast, location, now, tz, lang, night):
@@ -305,7 +305,7 @@ def layout_week(c, forecast, location, now, tz, lang, night):
         c.text((cx - 5, y0 + 134), _deg(d.tmax), 30, role="tmax", bold=True, anchor="rm")
         c.text((cx + 5, y0 + 134), _deg(d.tmin), 30, role="tmin", bold=True, anchor="lm")
         if _mm(d.precip_mm):
-            c.text((cx, y0 + 162), _mm(d.precip_mm), 18, role="rain", anchor="mm")
+            c.text((cx, y0 + 164), _mm(d.precip_mm), 22, role="rain", bold=True, anchor="mm")
     c.hline(434, width=1)
     _sun_row(c, (16, 457), location, now, tz, lang)
     cur = _current_point(forecast, now)
