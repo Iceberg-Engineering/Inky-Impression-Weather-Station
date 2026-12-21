@@ -48,9 +48,10 @@ Impression.
   a new place, layout or language redraws. The "now" box, today's cell and
   old data do not.
 - **A clearer header.** "Uppdaterad 09:00" and "Kan ändras kl 04 · 09 ·
-  12". Old data says "Ingen anslutning · uppdaterad sön 12:07". The ticking clock is gone, in both modes: the screen shows when the
-  forecast was fetched, never the current time. The info screen says when
-  it was drawn ("Ritad 16:50").
+  12". Old data says "Ingen anslutning · uppdaterad sön 12:07". The
+  ticking clock is gone, in both modes: the screen shows when the forecast
+  was fetched, never the current time. The info screen says when it was
+  drawn ("Ritad 16:50").
 - **Buttons redraw at once**, in one flash, also without WiFi. In
   set-times mode a dashboard save redraws only if the location, layout,
   language, check times, quiet hours or rotation changed. The info screen

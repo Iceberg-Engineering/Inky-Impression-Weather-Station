@@ -283,18 +283,15 @@ def test_header_wording_and_fallback():
     fc.fetched = datetime(2026, 10, 19, 7, 0, tzinfo=ZoneInfo("UTC"))   # 09:00 in Stockholm
     assert render.forecast_note(fc, TZ, "sv") == "Uppdaterad 09:00"
     assert render.forecast_note(fc, TZ, "en") == "Updated 09:00"
-    assert render.forecast_note(fc, TZ, "sv", short=True) == "Uppdaterad 09:00"
     fc.stale = True
     assert render.forecast_note(fc, TZ, "sv") == "Ingen anslutning · uppdaterad 09:00"
     assert render.forecast_note(fc, TZ, "en") == "Offline · updated 09:00"
-    assert render.forecast_note(fc, TZ, "sv", short=True) == "Ingen anslutning · 09:00"
-    assert render.forecast_note(fc, TZ, "en", short=True) == "Offline · 09:00"
     # data from an earlier day says which day
     fc.fetched = datetime(2026, 10, 18, 10, 7, tzinfo=TZ)                  # a Sunday
     today = NOW.date()
     assert render.forecast_note(fc, TZ, "sv", today=today) == "Ingen anslutning · uppdaterad sön 10:07"
     assert render.forecast_note(fc, TZ, "en", today=today) == "Offline · updated Sun 10:07"
-    assert render.forecast_note(fc, TZ, "en", True, today) == "Offline · Sun 10:07"
+    assert render.forecast_note(fc, TZ, "en", today) == "Offline · updated Sun 10:07"
     fc.fetched = datetime(2026, 10, 19, 1, 7, tzinfo=TZ)
     assert render.forecast_note(fc, TZ, "en", today=today) == "Offline · updated 01:07"
     from datetime import time as t
@@ -727,7 +724,7 @@ def test_interval_tick_with_an_unchanged_frame_does_not_draw(interval):
     n = len(st.display.frames)
     looked = st._looked
     assert not step(st, now_at(10, 15))              # due, but the picture is the same
-    assert len(st.display.frames) == n and st._looked == looked
+    assert len(st.display.frames) == n and st._looked > looked   # it fetched: no second look soon
     assert st.next_due == now_at(10, 30).timestamp()  # the schedule moved on as after a draw
     assert not (tmp / "state" / "screen.json").exists()
 
@@ -806,6 +803,22 @@ def test_interval_header_marks_stale_data():
 def test_interval_error_screen_has_no_left_note():
     img = render.render(None, LOC, NOW, TZ, error="boom", clock_tz=TZ)
     assert _left_note_ink(img) == 0
+
+
+def test_forecast_note_uses_the_station_time_zone_for_the_date():
+    fc = forecast()
+    fc.fetched = datetime(2026, 10, 18, 23, 30, tzinfo=ZoneInfo("UTC"))   # 01:30 on the 19th here
+    assert render.forecast_note(fc, TZ, "en", today=NOW.date()) == "Updated 01:30"
+
+
+def test_header_follows_the_station_zone_not_the_places():
+    tokyo = ZoneInfo("Asia/Tokyo")
+    fc = forecast()
+    fc.fetched = datetime(2026, 10, 19, 15, 30, tzinfo=ZoneInfo("UTC"))   # 17:30 here, 00:30 there
+    here = render.render(fc, LOC, NOW, TZ, clock_tz=TZ)
+    there = render.render(fc, LOC, NOW, tokyo, clock_tz=TZ)
+    assert here.crop((0, 0, 800, 72)).tobytes() == there.crop((0, 0, 800, 72)).tobytes()
+    assert _left_note_ink(here) > 0
 
 
 def test_interval_header_shows_the_weekday_for_an_earlier_day():

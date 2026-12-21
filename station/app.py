@@ -207,7 +207,8 @@ class Station:
         self.shown = summary
         self._looked = time.monotonic()   # a fresh picture (e.g. setup steps asked for by a button) stays a while
         # Remember what the panel shows, so a restart does not redraw an unchanged screen.
-        # Only in set-times mode: interval mode redraws every time anyway.
+        # Only in set-times mode: interval mode saves no state, because after a restart
+        # `last_frame` is None and the first tick always draws.
         if cfg["refresh_times"] and self.state_dir:
             schedule.save_state(self.state_dir, summary)
 
@@ -220,15 +221,16 @@ class Station:
 
     def refresh_if_changed(self, cfg, hotspot=None):
         """A scheduled redraw in interval mode: draw unless the new frame is pixel-identical
-        to the one on the panel (same size, rotation and saturation). A full refresh flashes,
-        so one that changes nothing is skipped. Nothing is written to the SD card."""
+        to the one on the panel (same size, rotation and saturation) and skip it if there is no
+        visible change. A full refresh flashes, so one that changes nothing is skipped. Nothing is written to the SD card."""
         img, summary = self.compose(cfg, hotspot=hotspot, force_setup=False)
         shown = self.last_frame
         if (shown is not None and shown.size == img.size
                 and self.last_mode == (cfg["display"]["rotate"], cfg["display"]["saturation"])
                 and display.changed_regions(shown, img) == []):
-            # _looked is left alone: nothing new was drawn, so the look-for-a-forecast
-            # timer must not restart
+            # compose() just fetched, so restart the look-for-a-forecast timer: else a
+            # panel without a forecast would fetch again a minute later
+            self._looked = time.monotonic()
             log.info("redraw not needed, the frame is unchanged")
             return False
         self.show(cfg, img, summary)
