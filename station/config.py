@@ -5,8 +5,11 @@ settings are added.
 """
 import copy
 import json
+import logging
 import os
 import tempfile
+
+log = logging.getLogger(__name__)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_PATH = os.environ.get("WEATHER_CONFIG", os.path.join(ROOT, "config.json"))
@@ -127,7 +130,12 @@ def validate(cfg):
             raise ConfigError("unknown provider '%s'" % loc["provider"])
     if not isinstance(cfg.get("active_location"), int) or not 0 <= cfg["active_location"] < len(locs):
         cfg["active_location"] = 0
-    for key, allowed in (("layout", LAYOUTS), ("night_mode", NIGHT_MODES), ("language", LANGUAGES)):
+    if cfg.get("layout") not in LAYOUTS:
+        # e.g. a layout from a newer version after a rollback: draw the overview instead of
+        # refusing to start (the service restarts on failure, so a raise here is a crash loop)
+        log.warning("unknown layout %r, using overview", cfg.get("layout"))
+        cfg["layout"] = "overview"
+    for key, allowed in (("night_mode", NIGHT_MODES), ("language", LANGUAGES)):
         if cfg.get(key) not in allowed:
             raise ConfigError("%s must be one of %s" % (key, ", ".join(allowed)))
     if not isinstance(cfg.get("refresh_minutes"), (int, float)) or cfg["refresh_minutes"] < 5:

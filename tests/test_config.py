@@ -1,3 +1,4 @@
+import json
 import pytest
 
 from station import config
@@ -58,3 +59,15 @@ def test_a_time_outside_the_quiet_hours_is_required():
     assert config.validate(cfg(["04:00", "23:00"], "", ""))       # no quiet hours: fine
     with pytest.raises(config.ConfigError):
         config.validate(cfg(["12:00"], "09:00", "15:00"))          # a window inside the day
+
+
+def test_unknown_layout_falls_back_to_overview(tmp_path, caplog):
+    path = str(tmp_path / "c.json")
+    with open(path, "w") as fh:
+        json.dump({"layout": "compare"}, fh)
+    with caplog.at_level("WARNING"):
+        cfg = config.load(path)
+    assert cfg["layout"] == "overview"
+    assert "unknown layout" in caplog.text
+    with pytest.raises(config.ConfigError):           # the others stay strict
+        config.validate(config._merge(config.DEFAULTS, {"night_mode": "sometimes"}))
