@@ -332,13 +332,11 @@ def compare_days(forecast, today):
 
 
 def _max_min(c, x, y, day, size):
-    """Today's max and min (theme roles tmax and tmin) side by side from `x`.
-    Returns the x where the text ends."""
+    """Today's max and min (theme roles tmax and tmin) side by side from `x`."""
     a, b = _deg(day.tmax), _deg(day.tmin)
     c.text((x, y), a, size, role="tmax", bold=True, anchor="lm")
     end = x + c.width(a, size, True) + 10
     c.text((end, y), b, size, role="tmin", bold=True, anchor="lm")
-    return end + c.width(b, size, True)
 
 
 def _cut_to_fit(c, value, size, room, bold=True):
@@ -380,24 +378,22 @@ def layout_compare(c, bands, now, tz, lang, night):
             continue
         cur = _current_point(forecast, now)
         dark = not is_daylight(now, location["lat"], location["lon"])
-        c.weather_icon((62, y0 + 112), cur.symbol, 70, dark)
-        c.text((124, y0 + 112), _deg(cur.temp), 64, bold=True, anchor="lm")
+        c.weather_icon((53, y0 + 92), cur.symbol, 52, dark)
+        c.text((102, y0 + 92), _deg(cur.temp), 60, bold=True, anchor="lm")
         td = next((d for d in forecast.days if d.date == today), None)
-        if td:
-            end = _max_min(c, 16, y0 + 178, td, 28)
-            if td.precip_mm and _mm(td.precip_mm):
-                # right under the big temperature, left-aligned with it: the only free
-                # strip between it (ink ends y0+145) and the high/low row (ink starts
-                # y0+168): 5 px each side
-                c.text((124, y0 + 156), _mm(td.precip_mm), 24, role="rain", bold=True,
-                       anchor="lm")
-        else:
-            end = 16
+        if td:      # on the line of the day columns' highs
+            _max_min(c, 16, y0 + 150, td, 28)
+        # bottom row, on the line of the day columns' lows: wind, then today's rain
+        x = 16
         if cur.wind_speed is not None:
-            # after the high and low, measured from them, on the same row
-            c.icon((end + 28, y0 + 178), "strong-wind", 28, "fg")
-            c.text((end + 48, y0 + 178), "%d m/s" % round(cur.wind_speed), 28, bold=True,
-                   anchor="lm")
+            c.icon((x + 17, y0 + 184), "strong-wind", 26, "fg")
+            text = "%d m/s" % round(cur.wind_speed)
+            c.text((x + 39, y0 + 184), text, 26, bold=True, anchor="lm")
+            x += 39 + c.width(text, 26, True) + 18
+        mm = td and _mm(td.precip_mm)
+        if mm:
+            c.icon((x + 7, y0 + 184), "raindrop", 24, "rain")
+            c.text((x + 20, y0 + 184), mm, 26, role="rain", bold=True, anchor="lm")
         c.vline(290, int(y0 + 14), int(y0 + band_h - 12))
         for i, d in enumerate(compare_days(forecast, today)):
             cx = 300 + col * i + col / 2

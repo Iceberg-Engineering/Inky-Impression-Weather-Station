@@ -23,7 +23,10 @@ Roadmap item 12. The owner picked variant (b) of Ingrid's mock-ups on
   with a 52 px icon and max over min at 28 px. The day columns line up
   between the two bands.
 - No hourly strip; five days instead of seven. Today's wind and rain are in the
-  left section, added at the owner's request 2026-12-21.
+  left section, added at the owner's request 2026-12-21, in Ingrid's
+  arrangement: the today icon is now 52 px (owner approved 2026-12-21), the
+  high and low sit on the line of the day columns' highs, and wind and rain
+  share one row on the line of their lows.
 - Night theme works as in the other layouts (theme roles only).
 
 ## Which places

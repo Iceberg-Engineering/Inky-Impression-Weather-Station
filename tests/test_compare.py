@@ -497,15 +497,36 @@ def test_no_wind_or_rain_draws_nothing(monkeypatch):
     assert not [t for t, _ in said if t.endswith("m/s") or t.endswith("mm")]
 
 
-def test_the_worst_case_stays_left_of_the_divider():
+def _ink(img, x0, x1, y0, y1):
+    bg = img.getpixel((0, 0))
+    pts = [(x, y) for x in range(x0, x1) for y in range(y0, y1) if img.getpixel((x, y)) != bg]
+    return (min(p[0] for p in pts), max(p[0] for p in pts),
+            min(p[1] for p in pts), max(p[1] for p in pts)) if pts else None
+
+
+def test_rain_starts_at_the_left_edge_without_wind():
+    fc = _today(None, 5.4)
+    img = render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(fc, LULEA))
+    y0 = 72 + 204
+    x0, x1, _, _ = _ink(img, 0, 289, y0 + 172, y0 + 198)
+    assert 16 <= x0 <= 18          # the drop starts at the margin
+
+
+def test_the_worst_case_stays_inside_the_today_section():
     fc = _today(25.0, 15.0, hi=-12.0, lo=-18.0)
     img = render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(fc, LULEA))
-    bg = img.getpixel((0, 0))
     y0 = 72 + 204
-    ink = [x for x in range(0, 290) for y in range(y0 + 150, y0 + 200) if img.getpixel((x, y)) != bg]
-    assert max(ink) < 280
-    # and the rain line clears the big temperature above and the high/low row below
-    rows = [y for y in range(y0 + 60, y0 + 200)
-            if any(img.getpixel((x, y)) != bg for x in range(120, 289))]
-    gaps = [b - a for a, b in zip(rows, rows[1:]) if b - a > 1]
-    assert gaps and min(gaps) >= 4          # blank lines between temperature, rain and high/low
+    x0, x1, top, bottom = _ink(img, 0, 289, y0 + 168, y0 + 204)
+    assert x1 <= 285
+    assert bottom < y0 + 204 - 2      # inside the band, clear of the next divider / panel edge
+
+
+def test_a_storm_icon_clears_the_high_low_row():
+    fc = _today(3.0, 0.0)
+    for p in fc.points:
+        p.symbol = "heavyrainandthunder"
+    img = render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(fc, LULEA))
+    y0 = 72 + 204
+    icon = _ink(img, 0, 100, y0 + 50, y0 + 139)
+    hilo = _ink(img, 0, 289, y0 + 135, y0 + 165)
+    assert hilo[2] - icon[3] >= 8
