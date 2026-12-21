@@ -191,6 +191,5 @@ dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; font-weight
 .time-row .icon-btn { color: var(--text); }
 .time-row:only-child .remove-time { display: none; }  /* there is always at least one time */
 .hint { margin: 0; font-size: 13px; color: var(--muted); }
-form:has(input[name="refresh_mode"][value="times"]:checked) .only-interval,
-form:has(input[name="refresh_mode"][value="interval"]:checked) .only-times { display: none; }
+.mode-times .only-interval, .mode-interval .only-times { display: none; }
 .only-times { display: flex; flex-direction: column; gap: 10px; }
