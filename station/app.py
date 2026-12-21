@@ -83,6 +83,7 @@ class Station:
         self._offset = None             # wall clock minus monotonic clock, to spot a clock being set
         self._jump_pending = False
         self._last_cfg = None
+        self._last_hotspot = None       # the hotspot the setup screen was last shown for
         self._state_cleared = False
         self.display = display or open_display()
         self.wake = threading.Event()   # set by buttons or the dashboard to redraw now
@@ -212,30 +213,30 @@ class Station:
         if cfg["refresh_times"] and self.state_dir:
             schedule.save_state(self.state_dir, summary)
 
-    def refresh(self, cfg=None, hotspot=None, force_setup=True):
-        """Draw now, whatever the screen looked like before."""
+    def refresh(self, cfg=None, hotspot=None, force_setup=True, force=True):
+        """Draw now, whatever the screen looked like before. With `force` False a frame with
+        no visible change from the one on the panel (same size, rotation and saturation) is
+        not sent: a full refresh flashes, so one that changes nothing is skipped."""
+        return self._draw(cfg, hotspot, force_setup, force)[0]
+
+    def _draw(self, cfg, hotspot, force_setup, force):
         cfg = cfg or self.load_config()
         img, summary = self.compose(cfg, hotspot=hotspot, force_setup=force_setup)
-        self.show(cfg, img, summary)
-        return img
-
-    def refresh_if_changed(self, cfg, hotspot=None):
-        """A scheduled redraw in interval mode: skip it if there is no visible change from
-        the frame on the panel (same size, rotation and saturation). A full refresh
-        flashes, so one that changes nothing is skipped. Nothing is written to the SD
-        card."""
-        img, summary = self.compose(cfg, hotspot=hotspot, force_setup=False)
         shown = self.last_frame
-        if (shown is not None and shown.size == img.size
+        if (not force and shown is not None and shown.size == img.size
                 and self.last_mode == (cfg["display"]["rotate"], cfg["display"]["saturation"])
                 and display.changed_regions(shown, img) == []):
             # compose() just fetched, so restart the look-for-a-forecast timer: else a
             # panel without a forecast would fetch again a minute later
             self._looked = time.monotonic()
             log.info("redraw not needed, the frame is unchanged")
-            return False
+            return img, False
         self.show(cfg, img, summary)
-        return True
+        return img, True
+
+    def refresh_if_changed(self, cfg, hotspot=None):
+        """A scheduled redraw in interval mode; nothing is written to the SD card."""
+        return self._draw(cfg, hotspot, False, False)[1]
 
     def check(self, cfg, now, hotspot=None):
         """Draw only if the screen would look noticeably different from what is on the panel."""
@@ -422,6 +423,20 @@ class Station:
         self._last_cfg = cfg
         return cfg
 
+    @staticmethod
+    def setup_hotspot(last_hotspot):
+        """The hotspot to show the setup screen for, or None for the weather.
+
+        With nobody connected, netwatch drops the hotspot every few minutes so
+        NetworkManager can retry the saved networks. Keep the setup screen up
+        through that retry until WiFi is actually connected, instead of
+        flashing the panel to an offline weather screen and back.
+        """
+        hotspot = netinfo.hotspot()
+        if hotspot is None and last_hotspot and not netinfo.wifi_connected():
+            return last_hotspot
+        return hotspot
+
     def run(self):
         while True:
             forced = self.wake.is_set()
@@ -430,7 +445,9 @@ class Station:
                 self.wake.clear()
             cfg = self._load_for_loop()
             now = datetime.now(ZoneInfo(cfg["timezone"]))
-            self.cycle(cfg, now, netinfo.hotspot(), forced)
+            hotspot = self.setup_hotspot(self._last_hotspot)
+            self._last_hotspot = hotspot
+            self.cycle(cfg, now, hotspot, forced)
             self.wake.wait(timeout=self.sleep_for(cfg, datetime.now(ZoneInfo(cfg["timezone"]))))
 
 
