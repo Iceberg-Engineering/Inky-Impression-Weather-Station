@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import json
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -633,12 +634,12 @@ def test_info_screen_is_temporary_and_labelled_in_set_times_mode(setup):
     assert st.shown["screen"] == "forecast"
 
 
-def test_info_clock_label():
+def test_info_says_when_it_was_drawn():
     cfg = config.load("/nonexistent.json")
     info = {"hostname": "v", "ips": []}
-    plain = render.render_info(info, cfg, NOW, "x")
-    labelled = render.render_info(info, cfg, NOW, "x", drawn=True)
-    assert plain.tobytes() != labelled.tobytes()
+    a = render.render_info(info, cfg, NOW, "x")
+    b = render.render_info(info, cfg, NOW + timedelta(minutes=1), "x")
+    assert a.tobytes() != b.tobytes()     # "Ritad HH:MM", the time it was drawn
 
 
 def test_clock_ok_gives_up_waiting(monkeypatch):
@@ -698,7 +699,7 @@ def test_interval_mode_is_unchanged_and_clears_old_state(setup):
     assert not (tmp / "state" / "screen.json").exists()
 
 
-def test_header_has_no_clock_in_set_times_mode(setup):
+def test_header_has_no_clock_in_either_mode(setup):
     make, path, tmp, box, calls = setup
     st = make()
     cfg = st.load_config()
@@ -706,7 +707,15 @@ def test_header_has_no_clock_in_set_times_mode(setup):
     b = st.frame(cfg, now_at(15, 51))
     assert a.tobytes() == b.tobytes()
     cfg["refresh_times"] = []
-    assert st.frame(cfg, now_at(15, 50)).tobytes() != st.frame(cfg, now_at(15, 51)).tobytes()
+    assert st.frame(cfg, now_at(15, 50)).tobytes() == st.frame(cfg, now_at(15, 51)).tobytes()
+
+
+def test_interval_header_says_when_the_forecast_was_fetched():
+    loc = {"name": "X", "lat": 59.3, "lon": 18.1}
+    fc = Forecast(location="X", provider="yr", points=[], fetched=datetime(2026, 10, 19, 9, 5, tzinfo=TZ))
+    other = dataclasses.replace(fc, fetched=datetime(2026, 10, 19, 9, 35, tzinfo=TZ))
+    draw = lambda f: render.render(f, loc, NOW, TZ, clock_tz=TZ).tobytes()
+    assert draw(fc) != draw(other)        # "Prognos från 09:05" vs "... 09:35"
 
 
 # --- the clock after a boot (no battery clock on the Pi) ---------------------

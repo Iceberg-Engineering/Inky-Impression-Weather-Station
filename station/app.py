@@ -167,8 +167,7 @@ class Station:
         if hotspot and force_setup:
             return render_setup(hotspot, cfg), schedule.other_screen("setup")
         if self.showing_info:   # shows the hotspot's name, password and address when it is up
-            return (render_info(netinfo.summary(), cfg, now, __version__, drawn=set_times,
-                                    hotspot=hotspot),
+            return (render_info(netinfo.summary(), cfg, now, __version__, hotspot=hotspot),
                     schedule.other_screen("info"))
         key = (loc["name"], loc["lat"], loc["lon"], loc["provider"])
         error = None

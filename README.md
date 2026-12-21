@@ -78,9 +78,11 @@ after an outage. No change means no redraw, and the screen stays still.
 Restarts, reboots and power cuts do not redraw a screen that is known and
 unchanged.
 
-**The header.** There is no ticking clock. The left side says "Prognos från
-09:00", the time the data was really fetched, or "Ingen anslutning · prognos
-från 09:00" when the network is down. The right side says "Kan ändras kl 04
+**The header.** There is no clock, in either mode: a clock on a screen that
+is not redrawn every minute is wrong most of the time. The left side says
+"Prognos från 09:00", the time the data was really fetched, or "Ingen
+anslutning · prognos från 09:00" when the network is down. In set-times
+mode the right side says "Kan ändras kl 04
 · 09 · 12 · 14 · 22": the times the screen may change. It lists the times from the next one on,
 leaves out times inside quiet hours, and ends with "…" if the list is too
 long for the line.

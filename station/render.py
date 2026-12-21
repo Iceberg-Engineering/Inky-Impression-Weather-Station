@@ -155,28 +155,24 @@ def _fit_name(c, name, room):
 
 def _header(c, location, now, lang, forecast, error, next_check=None, check_times=None,
             clock_tz=None):
-    """Date and place. With `next_check` (set-times mode) there is no clock, since a
-    ticking clock would make every frame differ. A second line says how old the forecast
-    is, on the left, and when the screen may next change, on the right."""
+    """Date and place, never a clock: a clock on a screen that is not redrawn every minute
+    is wrong most of the time. A second line says when the forecast was fetched, on the
+    left, and in set-times mode (`next_check`) when the screen may next change, on the
+    right."""
     s = strings(lang)
-    stamp = "%s %d %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1])
+    date_text = "%s %d %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1])
     set_times = next_check is not None
-    y = 28 if set_times else 34
-    date_text = stamp if set_times else "%s  %s" % (stamp, now.strftime("%H:%M"))
+    y = 28
     date_w = c.width(date_text, 34, True)
     size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24)
     c.text((16, y), location["name"], size, bold=True, anchor="lm")
     c.text((WIDTH - 16, y), date_text, 34, bold=True, anchor="rm")
-    if not set_times:
-        if forecast is None:
-            pass  # the error screen says so itself
-        elif forecast.stale:
-            c.text((WIDTH // 2, 62), s["offline"], 18, role="warn", anchor="ms")
-        c.hline(70)
-        return
     left, note = None, None
     ctz = clock_tz or now.tzinfo
-    if forecast is None:
+    if not set_times:
+        if forecast is not None:   # without one, the error screen says so itself
+            left = forecast_note(forecast, ctz, lang)
+    elif forecast is None:
         note = _fit_note(c, check_times, next_check, lang, WIDTH - 32)
     else:
         # the whole list; else the times from the next one on, as many as fit; else the
@@ -334,14 +330,13 @@ def render(forecast, location, now, tz, lang="sv", layout="overview", night=Fals
     return c.img
 
 
-def render_info(info, cfg, now, version, drawn=False, hotspot=None):
+def render_info(info, cfg, now, version, hotspot=None):
     """Addresses and status, for helping someone over the phone."""
     s = strings(cfg["language"])
     c = Canvas("day")
     c.text((16, 34), s["info"], 40, bold=True, anchor="lm")
-    # the screen is not redrawn every minute in set-times mode, so say when it was drawn
-    clock = now.strftime("%H:%M")
-    c.text((WIDTH - 16, 34), "%s %s" % (s["drawn"], clock) if drawn else clock, 34, bold=True,
+    # not a clock: say when the screen was drawn, since it is not redrawn every minute
+    c.text((WIDTH - 16, 34), "%s %s" % (s["drawn"], now.strftime("%H:%M")), 34, bold=True,
            anchor="rm")
     c.hline(70)
     ts = info.get("tailscale")
