@@ -218,6 +218,22 @@ class Station:
         self.show(cfg, img, summary)
         return img
 
+    def refresh_if_changed(self, cfg, hotspot=None):
+        """A scheduled redraw in interval mode: draw unless the new frame is pixel-identical
+        to the one on the panel (same size, rotation and saturation). A full refresh flashes,
+        so one that changes nothing is skipped. Nothing is written to the SD card."""
+        img, summary = self.compose(cfg, hotspot=hotspot, force_setup=False)
+        shown = self.last_frame
+        if (shown is not None and shown.size == img.size
+                and self.last_mode == (cfg["display"]["rotate"], cfg["display"]["saturation"])
+                and display.changed_regions(shown, img) == []):
+            # _looked is left alone: nothing new was drawn, so the look-for-a-forecast
+            # timer must not restart
+            log.info("redraw not needed, the frame is unchanged")
+            return False
+        self.show(cfg, img, summary)
+        return True
+
     def check(self, cfg, now, hotspot=None):
         """Draw only if the screen would look noticeably different from what is on the panel."""
         img, summary = self.compose(cfg, now, hotspot)
@@ -365,8 +381,10 @@ class Station:
                 schedule.forget_state(self.state_dir)   # left over from set-times mode
                 self._state_cleared = True
             due = now.timestamp() >= self.next_due
-            if forced or (due and not quiet):
+            if forced:
                 drawn = self._attempt(self.refresh, cfg, hotspot, False)
+            elif due and not quiet:   # a scheduled redraw: skipped if nothing changed
+                drawn = self._attempt(self.refresh_if_changed, cfg, hotspot)
             elif not quiet and self._look_for_forecast(cfg, now, hotspot):
                 drawn = True
             if due or forced:

@@ -78,6 +78,12 @@ after an outage. No change means no redraw, and the screen stays still.
 Restarts, reboots and power cuts do not redraw a screen that is known and
 unchanged.
 
+**Interval mode.** At each interval the station builds the new picture and
+compares it with the one on the panel. If every pixel is the same, nothing is
+drawn and the screen does not flash. A button press, "refresh now", a
+dashboard save, a change of rotation or saturation, and the first check after
+a restart always draw. Nothing is written to the SD card for this.
+
 **The header.** There is no clock, in either mode: a clock on a screen that
 is not redrawn every minute is wrong most of the time. The left side of the
 second line says "Uppdaterad 09:00", the time the data was really fetched,
