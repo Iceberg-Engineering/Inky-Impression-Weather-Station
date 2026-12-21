@@ -47,6 +47,52 @@
     document.addEventListener("htmx:afterSettle", init);
   })();
 </script>
+<script>
+  // "every few minutes" or "at set times". Document-level listeners, added once: the page is
+  // swapped (hx-boost) but this head script is not run again.
+  (function () {
+    function form() { return document.getElementById("display-form"); }
+    function sync() {
+      var f = form();
+      if (!f) return;
+      var times = f.querySelector("input[name=refresh_mode][value=times]").checked;
+      f.classList.toggle("mode-times", times);
+      f.classList.toggle("mode-interval", !times);
+      // only the visible group is sent, so a hidden field can neither block a save nor change a setting
+      f.querySelectorAll(".only-interval input").forEach(function (i) { i.disabled = times; });
+      f.querySelectorAll(".only-times input").forEach(function (i) { i.disabled = !times; });
+      var list = f.querySelector("#time-list");
+      list.querySelectorAll(".time-row").forEach(function (row, n) {
+        var input = row.querySelector("input");
+        input.required = times && n === 0;
+        input.setAttribute("aria-label", list.dataset.label.replace("%d", n + 1));
+        row.querySelector(".remove-time").setAttribute("aria-label",
+          input.value ? list.dataset.remove.replace("%s", input.value) : list.dataset.removeEmpty);
+      });
+    }
+    document.addEventListener("change", sync);
+    document.addEventListener("input", sync);
+    document.addEventListener("DOMContentLoaded", sync);
+    document.addEventListener("htmx:afterSettle", function (e) {
+      sync();
+      var err = document.querySelector("#display-form [role=alert]");   // a refused save: bring it into view
+      if (err && e.detail.target && e.detail.target.tagName === "BODY") err.scrollIntoView({ block: "center" });
+      if (e.detail.target && e.detail.target.id === "time-list") {   // "add a time": go to the new field
+        var inputs = e.detail.target.querySelectorAll("input");
+        inputs[inputs.length - 1].focus();
+      }
+    });
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest(".remove-time");
+      if (!b) return;
+      var row = b.closest(".time-row"), next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      (next ? next.querySelector("input") : document.getElementById("add-time")).focus();
+      sync();
+    });
+  })();
+</script>
+<noscript><style>.only-interval, .only-times { display: block !important; }</style></noscript>
 </head>
 {%- macro icon(name, size=20) -%}
 <svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -94,7 +140,7 @@
 
 {%- set active = c.locations[c.active_location] %}
 <section id="screen" class="card hero" aria-label="{{ t.screen }}">
-  <div class="panel"><img src="{{ url_for('preview') }}?v={{ stamp }}" alt="{{ t.screen }}: {{ active.name }}" width="800" height="480"></div>
+  <div class="panel"><img src="{{ url_for('preview') }}?v={{ stamp }}" alt="{{ t.screen }}: {{ active.name }}" width="800" height="480">{% if is_preview %}<p class="hint">{{ t.preview }}</p>{% endif %}</div>
   <div class="side">
     <h3 style="margin:0">{{ t.now_showing }}</h3>
     <div class="place">{{ active.name }}</div>
@@ -180,10 +226,7 @@
 
 <section id="display" class="card narrow">
   <h2>{{ t.display }}</h2>
-  {% for category, message in get_flashed_messages(with_categories=true, category_filter=['display']) %}
-  <div class="toast error" role="alert">{{ message }}</div>
-  {% endfor %}
-  <form method="post" action="{{ url_for('settings') }}" style="display:flex;flex-direction:column;gap:16px">
+  <form id="display-form" method="post" action="{{ url_for('settings') }}" class="{{ 'mode-times' if c.refresh_times else 'mode-interval' }}" style="display:flex;flex-direction:column;gap:16px">
     <input type="hidden" name="anchor" value="#display">
     <fieldset><legend>{{ t.layout }}</legend>
       <div class="seg">{% for l in layouts %}<label><input type="radio" name="layout" value="{{ l }}" {{ 'checked' if c.layout == l }}>{{ t[l] }}</label>{% endfor %}</div>
@@ -199,13 +242,13 @@
       </div>
       <label class="field only-interval">{{ t.refresh_minutes }}<input type="number" name="refresh_minutes" min="5" max="1440" value="{{ c.refresh_minutes }}"></label>
       <div class="only-times">
-        <div id="time-list" class="list" data-remove="{{ t.remove_time }}" data-remove-empty="{{ t.remove_empty }}">
+        <div id="time-list" class="list" data-label="{{ t.time_label }}" data-remove="{{ t.remove_time }}" data-remove-empty="{{ t.remove_empty }}">
+          {% set times_on = c.refresh_times|length > 0 %}
           {% for hhmm in (c.refresh_times or ['']) %}{% set n = loop.index %}{% include 'time_row.html' %}{% endfor %}
         </div>
         <div class="actions"><button type="button" id="add-time" class="btn" hx-get="{{ url_for('time_row') }}" hx-target="#time-list" hx-swap="beforeend"
-          hx-vals='js:{n: document.querySelectorAll("#time-list .time-row").length + 1}'
-          hx-on::after-swap="var r = document.querySelectorAll('#time-list .time-row input'); r[r.length - 1].focus()">{{ t.add_time }}</button></div>
-        <p class="hint">{{ t.times_hint }}</p>
+          hx-vals='js:{n: document.querySelectorAll("#time-list .time-row").length + 1}'>{{ t.add_time }}</button></div>
+        <p class="hint">{{ t.times_hint % t.quiet }}</p>
       </div>
     </fieldset>
     <div class="grid">
@@ -215,6 +258,9 @@
       <label class="field">{{ t.language }}<select name="language"><option value="sv" {{ 'selected' if c.language == 'sv' }}>Svenska</option><option value="en" {{ 'selected' if c.language == 'en' }}>English</option></select></label>
       <label class="field">{{ t.contact }}<input type="email" name="contact" value="{{ c.contact }}" autocomplete="email"></label>
     </div>
+    {% for category, message in get_flashed_messages(with_categories=true, category_filter=['display']) %}
+    <div class="toast error" role="alert">{{ message }}</div>
+    {% endfor %}
     <div class="actions"><button class="btn-primary">{{ t.save }}</button></div>
   </form>
 </section>
@@ -295,38 +341,5 @@
 <nav class="tabs-bottom" aria-label="{{ t.sections }}">
   {% for id, label, ic in tabs %}<a href="#{{ id }}" data-tab="{{ id }}" hx-boost="false" aria-current="{{ 'true' if loop.first else 'false' }}">{{ icon(ic, 22) }}{{ label }}</a>{% endfor %}
 </nav>
-<script>
-  // "every few minutes" or "at set times": only the visible group is sent, so a hidden
-  // field can neither block the save nor change a setting
-  (function () {
-    function sync() {
-      var form = document.querySelector("form:has(input[name=refresh_mode])");
-      if (!form) return;
-      var times = form.querySelector("input[name=refresh_mode][value=times]").checked;
-      form.querySelectorAll(".only-interval input").forEach(function (i) { i.disabled = times; });
-      form.querySelectorAll(".only-times input").forEach(function (i) { i.disabled = !times; });
-      var first = form.querySelector("#time-list .time-row input");
-      if (first) first.required = times;
-      var list = form.querySelector("#time-list");
-      list.querySelectorAll(".time-row").forEach(function (row) {
-        var v = row.querySelector("input").value;
-        row.querySelector(".remove-time").setAttribute("aria-label",
-          v ? list.dataset.remove.replace("%s", v) : list.dataset.removeEmpty);
-      });
-    }
-    document.addEventListener("change", sync);
-    document.addEventListener("input", sync);
-    document.addEventListener("htmx:afterSettle", sync);
-    document.addEventListener("click", function (e) {
-      var b = e.target.closest(".remove-time");
-      if (!b) return;
-      var row = b.closest(".time-row"), next = row.nextElementSibling || row.previousElementSibling;
-      row.remove();
-      (next ? next.querySelector("input") : document.getElementById("add-time")).focus();
-      sync();
-    });
-    document.addEventListener("DOMContentLoaded", sync);
-  })();
-</script>
 </body>
 </html>

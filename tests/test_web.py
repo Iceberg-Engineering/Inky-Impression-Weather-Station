@@ -283,3 +283,46 @@ def test_preview_shows_the_last_drawn_frame_at_set_times(env):
     import io
     from PIL import Image
     assert Image.open(io.BytesIO(png)).tobytes() == drawn.tobytes()
+
+
+def test_required_only_in_set_times_mode_and_labels_come_from_data(env):
+    st, nm, client = env
+    page = client.get("/").get_data(as_text=True)           # interval mode
+    assert "required" not in page.split('id="time-list"')[1].split("</fieldset>")[0]
+    assert 'data-label="Tid %d"' in page
+    st.update_config(lambda c: c.update(refresh_times=["09:00"]))
+    page = client.get("/").get_data(as_text=True)
+    assert 'aria-label="Tid 1" required>' in page
+    assert ":has(" not in client.get("/static/dashboard.css").get_data(as_text=True).split("/* redraw schedule")[1]
+
+
+def test_wording_of_the_hints(env):
+    st, nm, client = env
+    page = client.get("/").get_data(as_text=True)
+    assert "På bestämda tider ger Auto alltid ljus skärm. Välj Alltid för mörk skärm dygnet runt." in page
+    assert "Tider inom ”Ingen uppdatering mellan” nedan hoppas över." in page
+    assert "vid dessa tider och bara om" in page and "På bestämda tider</label>" in page
+
+
+def test_the_display_error_sits_next_to_the_save_button(env):
+    st, nm, client = env
+    r = client.post("/settings", data=_settings(refresh_mode="times", refresh_time=["12:00", "12:02"]),
+                    headers=H, follow_redirects=True)
+    card = r.get_data(as_text=True).split('id="display"')[1].split("</section>")[0]
+    assert card.index('role="alert"') < card.index('class="btn-primary"')
+    assert card.index('class="btn-primary"') - card.index('role="alert"') < 400
+
+
+def test_preview_never_serves_the_setup_screen_from_memory(env):
+    st, nm, client = env
+    st.update_config(lambda c: c.update(refresh_times=["09:00"]))
+    cfg = st.load_config()
+    st.refresh(cfg, hotspot={"ssid": "S", "password": "hemligt-ord", "url": "u"}, force_setup=True)
+    assert st.shown["screen"] == "setup" and st.panel_frame(cfg) is None
+    page = client.get("/").get_data(as_text=True)
+    assert "Förhandsvisning" in page                        # the picture is a fresh render
+    st.refresh(cfg, hotspot=None)
+    assert st.panel_frame(cfg) is not None
+    assert "Förhandsvisning" not in client.get("/").get_data(as_text=True)
+    fresh_station = appmod.Station(st.config_path, NullDisplay(), state_dir=None)
+    assert fresh_station.panel_frame(cfg) is None            # after a restart: render fresh

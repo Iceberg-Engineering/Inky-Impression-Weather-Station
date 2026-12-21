@@ -74,8 +74,9 @@ TEXT = {
         "redraw": "När skärmen ritas om", "every_n": "Med jämna mellanrum", "at_times": "På bestämda tider",
         "add_time": "Lägg till tid", "remove_time": "Ta bort %s", "remove_empty": "Ta bort tom tid",
         "time_label": "Tid %d",
-        "times_hint": "Skärmen ritas bara om vid dessa tider och bara om vädret har ändrats märkbart. Tider i tystnadsperioden hoppas över.",
-        "night_hint": "Vid bestämda tider betyder Automatiskt ljust tema. Alltid ger mörkt.",
+        "times_hint": "Skärmen ritas bara om vid dessa tider och bara om vädret har ändrats märkbart. Tider inom ”%s” nedan hoppas över.",
+        "night_hint": "På bestämda tider ger Auto alltid ljus skärm. Välj Alltid för mörk skärm dygnet runt.",
+        "preview": "Förhandsvisning",
         "need_a_time": "Välj minst en tid.", "bad_minutes": "Antal minuter måste vara 5 till 1440.",
     },
     "en": {
@@ -107,8 +108,9 @@ TEXT = {
         "redraw": "When the screen redraws", "every_n": "Every few minutes", "at_times": "At set times",
         "add_time": "Add a time", "remove_time": "Remove %s", "remove_empty": "Remove empty time",
         "time_label": "Time %d",
-        "times_hint": "The screen is only redrawn at these times and only if the weather has changed noticeably. Times inside the quiet hours are skipped.",
-        "night_hint": "At set times, Automatic means the light theme. Always gives dark.",
+        "times_hint": "The screen is only redrawn at these times and only if the weather has changed noticeably. Times inside ”%s” below are skipped.",
+        "night_hint": "At set times, Auto always gives a light screen. Choose Always for a dark screen all day.",
+        "preview": "Preview",
         "need_a_time": "Choose at least one time.", "bad_minutes": "Minutes must be 5 to 1440.",
     },
 }
@@ -181,6 +183,7 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         tz = ZoneInfo(loc.get("timezone") or c["timezone"])
         now = datetime.now(tz)
         last = station.last_refresh
+        is_preview = bool(c["refresh_times"]) and station.panel_frame(c) is None
         return render_template("dashboard.html", c=c, t=t, query=query, results=results,
                                search_error=search_error, saved=saved,
                                visible=[v for v in visible if v["ssid"] not in saved_ssids],
@@ -188,14 +191,14 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
                                night=use_night_theme(c, loc, now),
                                last_refresh=datetime.fromtimestamp(last, tz).strftime("%H:%M") if last else None,
                                events=list(EVENTS)[:15], stamp=int(last or 0),
-                               providers=cfgmod.PROVIDERS, layouts=cfgmod.LAYOUTS)
+                               providers=cfgmod.PROVIDERS, layouts=cfgmod.LAYOUTS, is_preview=is_preview)
 
     @app.get("/preview.png")
     def preview():
         c = cfg()
         # at set times show what the panel shows, not a fresh render that may differ from it
-        img = station.last_frame if c["refresh_times"] and station.last_frame is not None \
-            else station.frame(c, hotspot=netinfo.hotspot())
+        img = (station.panel_frame(c) if c["refresh_times"] else None) \
+            or station.frame(c, hotspot=netinfo.hotspot())
         buf = io.BytesIO()
         img.rotate(c["display"]["rotate"], expand=True).save(buf, "PNG")
         return Response(buf.getvalue(), mimetype="image/png",
