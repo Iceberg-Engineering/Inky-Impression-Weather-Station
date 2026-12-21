@@ -1,6 +1,6 @@
 ---
 feature: compare-layout
-phase: planning
+phase: building
 parts_total: 2
 parts_done: 0
 checks: unit=pending deploy-syntax=pending preview=pending review=pending design=pending integration=pending
