@@ -52,6 +52,8 @@ Impression.
   ticking clock is gone, in both modes: the screen shows when the forecast
   was fetched, never the current time. The info screen says when it was
   drawn ("Ritad 16:50").
+- **Easier-to-read wind speed.** The overview's wind speed is now bold and
+  the same size as the high and low beside it.
 - **Buttons redraw at once**, in one flash, also without WiFi. The info
   screen shows the setup hotspot's name, password and address. Its remote
   help row shows the short Tailscale name and IP, and a long WiFi name or
