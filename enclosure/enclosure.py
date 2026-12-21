@@ -503,7 +503,7 @@ def stand(p: Params):
     L = p.outer_h / 2 + p.pocket_out[2] - 2.0
     c = (0.0, base_t)                                     # station's back-bottom corner
     front = (c[0] - D * n[0], c[1] - D * n[1])           # front-bottom corner
-    lip_h, lip_t = 8.0, 3.0
+    lip_h, lip_t = 4.0, 3.0
     lip_out = (front[0] - lip_t * n[0], front[1] - lip_t * n[1])
     top_in = (c[0] + L * u[0], c[1] + L * u[1])
     top_out = (top_in[0] + plate_t * n[0], top_in[1] + plate_t * n[1])
@@ -528,7 +528,7 @@ def stand(p: Params):
         o = cq.Vector(c[0] + peg_s * u[0], c[1] + peg_s * u[1], zx)
         plane = cq.Plane(origin=o, xDir=(0, 0, 1), normal=(-n[0], -n[1], 0))
         neck = cq.Workplane(plane).circle(1.85).extrude(p.back_t + 0.4)
-        head = (cq.Workplane(plane).workplane(offset=p.back_t + 0.4).circle(3.7).extrude(2.0)
+        head = (cq.Workplane(plane).workplane(offset=p.back_t + 0.4).circle(3.2).extrude(2.0)
                 .faces(cq.selectors.DirectionMinMaxSelector(cq.Vector(-n[0], -n[1], 0), True))
                 .chamfer(0.6))
         part = part.union(neck).union(head)

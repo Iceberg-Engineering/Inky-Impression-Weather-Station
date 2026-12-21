@@ -39,7 +39,9 @@ Impression.
 - A 3D-printable **enclosure** with a desk stand and a cable hook. The
   Raspberry Pi sits in a pocket on the back under a screw-on cap, and the USB
   cable plugs in straight through it. Wall hanging is not possible, and print
-  fit is unchecked until the first print.
+  fit is unchecked until the first print. The stand's front lip is 4 mm and
+  its peg heads are smaller, so the station can be lifted 6 mm, pushed onto
+  the pegs and lowered into the slots.
 - **Assembly instructions** now say which way the Raspberry Pi goes on the
   display: flat side out, USB ports pointing down.
 
