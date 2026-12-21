@@ -18,7 +18,7 @@ import tempfile
 from datetime import datetime, time as dtime, timedelta
 
 from . import config as cfgmod
-from .render import _days_from, hour_rain, overview_hours
+from .render import _days_from, compare_days, hour_rain, overview_hours
 from .symbols import icon_for
 
 log = logging.getLogger("station")
@@ -72,32 +72,51 @@ def _deg(v):
     return None if v is None else int(round(v))
 
 
-def identity(location, layout, lang, times=()):
+def identity(location, layout, lang, times=(), second=None):
     """What makes a screen "this place, layout and language, listing these check times"
-    (the header names the times, so a changed list is a visible change)."""
-    return [location["name"], location["lat"], location["lon"], location.get("provider"),
-            layout, lang, list(times)]
+    (the header names the times, so a changed list is a visible change). `second` is the
+    other place of the compare layout: the pair, in order, is part of the identity. It is
+    added only then, so the identity of every other screen is what it always was."""
+    out = [location["name"], location["lat"], location["lon"], location.get("provider"),
+           layout, lang, list(times)]
+    if second is not None:
+        out.append([second["name"], second["lat"], second["lon"], second.get("provider")])
+    return out
 
 
-def matches_identity(summary, location, layout, lang, times=()):
+def matches_identity(summary, location, layout, lang, times=(), second=None):
     return (isinstance(summary, dict) and summary.get("v") == STATE_VERSION
             and summary.get("screen") == "forecast" and "days" in summary
-            and summary.get("id") == identity(location, layout, lang, times))
+            and summary.get("id") == identity(location, layout, lang, times, second))
 
 
-def summarize(forecast, location, now, tz, lang, layout, warn=None, times=()):
+def _cells(days):
+    return {d.date.isoformat(): [icon_for(d.symbol, False)[0], _deg(d.tmax), _deg(d.tmin),
+                                 (d.precip_mm or 0) >= RAIN_SHOWN_DAY] for d in days}
+
+
+def summarize(forecast, location, now, tz, lang, layout, warn=None, times=(), second=None):
     """Describe a forecast screen by the things a person would notice changing.
 
     Day cells: the drawn symbol (day form), the rounded temperatures, and whether a rain
     amount is printed. The hourly strip only counts for rain starting or stopping. The
     "now" box is left out on purpose: it follows the time of day, and a redraw for it every
     time the sun sets would flash the screen for nothing. `warn` is "" for a plain screen,
-    "stale" when the offline notice shows and "error" for the error screen."""
+    "stale" when the offline notice shows and "error" for the error screen. For the compare layout `second` is the other place's
+    (forecast, location); its day cells go in "days2" (empty if it has no forecast)."""
     out = {"v": STATE_VERSION, "screen": "forecast", "date": now.date().isoformat(),
-           "id": identity(location, layout, lang, times), "warn": warn or ""}
+           "id": identity(location, layout, lang, times, second[1] if second else None),
+           "warn": warn or ""}
+    today = now.date()
+    if layout == "compare" and second is not None:
+        pair = [(forecast, "days"), (second[0], "days2")]
+        if not any(f and f.points for f, _ in pair):
+            return out
+        for f, key in pair:
+            out[key] = _cells(compare_days(f, today)) if f and f.points else {}
+        return out
     if not forecast or not forecast.points:
         return out
-    today = now.date()
     if layout == "week":
         shown = _days_from(forecast, today, 8)
     else:
@@ -106,8 +125,7 @@ def summarize(forecast, location, now, tz, lang, layout, warn=None, times=()):
         out["hours"] = {p.time.isoformat(): hour_rain(upcoming, p) >= RAIN_SHOWN_HOUR
                         for p in window}
         out["shown_hours"] = [p.time.isoformat() for p in window[::2]]
-    out["days"] = {d.date.isoformat(): [icon_for(d.symbol, False)[0], _deg(d.tmax), _deg(d.tmin),
-                                        (d.precip_mm or 0) >= RAIN_SHOWN_DAY] for d in shown}
+    out["days"] = _cells(shown)
     return out
 
 
@@ -162,14 +180,17 @@ def _noticeable_change(old, new, tz):
     if "days" not in new:
         return None  # the same screen without a forecast (info, setup, nothing fetched yet)
     today = new["date"]
-    for date, cell in new["days"].items():
-        if date not in old["days"]:
-            return "new day in view (%s)" % date
-        if date <= today:
-            continue  # today is cut short as the day goes on; it is not a forecast change
-        reason = _day_change(old["days"][date], cell, date)
-        if reason:
-            return reason
+    for key in ("days", "days2"):   # days2: the second place of the compare layout
+        if (key in new) != (key in old):
+            return "forecast appeared or vanished"
+        for date, cell in new.get(key, {}).items():
+            if date not in old[key]:
+                return "new day in view (%s)" % date
+            if date <= today:
+                continue  # today is cut short as the day goes on; it is not a forecast change
+            reason = _day_change(old[key][date], cell, date)
+            if reason:
+                return reason
     # the hourly strip slides on every check, so only hours that were on record are compared
     for key in new.get("shown_hours", []):
         if key in old.get("hours", {}) and old["hours"][key] != new["hours"][key]:

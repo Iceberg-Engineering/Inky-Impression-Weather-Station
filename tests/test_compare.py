@@ -1,0 +1,379 @@
+"""The two-place "Jämför" layout: drawing, the change rule, the buttons and partial refresh."""
+import copy
+import dataclasses
+from datetime import datetime, timedelta
+
+import pytest
+
+from station import app as appmod
+from station import config, render, schedule
+from station.providers import ProviderError, base, yr
+from tests import samples
+from tests.test_partial import Panel
+from tests.test_schedule import LOC, NOW, TZ, at, day_of, forecast, now_at, step
+from tests.test_schedule import setup  # noqa: F401  (fixture)
+
+LULEA = {"name": "Luleå", "lat": 65.5848, "lon": 22.1547, "provider": "yr"}
+KIRUNA = {"name": "Kiruna", "lat": 67.85, "lon": 20.22, "provider": "smhi"}
+
+
+def forecast2():
+    fc = base.make_forecast(LULEA, "yr", yr.parse(samples.yr_payload()), False, TZ)
+    for p in fc.points:
+        p.temp = None if p.temp is None else p.temp - 11
+    return fc
+
+
+def two_summary(a=None, b=None, layout="compare", second_loc=LULEA, loc=LOC, **kw):
+    return schedule.summarize(a or forecast(), loc, NOW, TZ, "sv", layout, second=(b or forecast2(), second_loc),
+                              **kw)
+
+
+def spoken(monkeypatch):
+    said = []
+    real = render.Canvas.text
+    monkeypatch.setattr(render.Canvas, "text",
+                        lambda self, xy, text, *a, **k: said.append((text, k.get("role"))) or real(self, xy, text, *a, **k))
+    return said
+
+
+# --- drawing ------------------------------------------------------------------
+@pytest.mark.parametrize("night", [False, True])
+@pytest.mark.parametrize("lang", ["sv", "en"])
+def test_render_smoke_with_two_places(night, lang):
+    img = render.render(forecast(), LOC, NOW, TZ, lang=lang, layout="compare", night=night,
+                        next_check=at(22), check_times=[at(14).time(), at(22).time()], clock_tz=TZ,
+                        second=(forecast2(), LULEA))
+    assert img.size == (800, 480)
+
+
+def test_one_place_draws_the_overview():
+    fc = forecast()
+    one = render.render(fc, LOC, NOW, TZ, layout="compare")
+    assert one.tobytes() == render.render(fc, LOC, NOW, TZ, layout="overview").tobytes()
+
+
+def test_the_compare_header_has_no_place_name(monkeypatch):
+    said = spoken(monkeypatch)
+    render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(forecast2(), LULEA))
+    texts = [t for t, _ in said]
+    assert texts.count("Stockholm") == 1 and texts.count("Luleå") == 1   # once each, in the bands
+    assert "mån 19 okt" in texts
+    assert [t for t in texts if t.startswith("Uppdaterad")]
+
+
+def test_header_shows_the_older_fetch_time():
+    a, b = forecast(), forecast2()
+    a.fetched = NOW.replace(hour=14)
+    b.fetched = NOW.replace(hour=9)
+    shared = render.compare_header_forecast([(a, LOC), (b, LULEA)])
+    assert shared.fetched == b.fetched and not shared.stale
+
+
+def test_either_stale_gives_the_offline_wording_and_a_warning_name(monkeypatch):
+    said = spoken(monkeypatch)
+    b = dataclasses.replace(forecast2(), stale=True)
+    render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(b, LULEA))
+    texts = dict(said)
+    assert any(t.startswith("Ingen anslutning") for t in texts)
+    assert texts["Luleå"] == "warn" and texts["Stockholm"] == "fg"
+    # and the other way round
+    said.clear()
+    render.render(dataclasses.replace(forecast(), stale=True), LOC, NOW, TZ, layout="compare",
+                  second=(forecast2(), LULEA), lang="en")
+    texts = dict(said)
+    assert any(t.startswith("Offline") for t in texts)
+    assert texts["Stockholm"] == "warn" and texts["Luleå"] == "fg"
+
+
+def test_a_fresh_pair_has_no_warning_colour(monkeypatch):
+    said = spoken(monkeypatch)
+    render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(forecast2(), LULEA))
+    assert "warn" not in [r for _, r in said]
+
+
+@pytest.mark.parametrize("missing", [0, 1])
+def test_a_band_without_a_forecast_says_so_and_the_other_still_draws(monkeypatch, missing):
+    said = spoken(monkeypatch)
+    pair = [(forecast(), LOC), (forecast2(), LULEA)]
+    pair[missing] = (None, pair[missing][1])
+    img = render.render(pair[0][0], pair[0][1], NOW, TZ, layout="compare", second=pair[1])
+    texts = [t for t, _ in said]
+    assert texts.count("Ingen prognos") == 1
+    assert "tis" in texts                      # the other band's day columns
+    assert [t for t in texts if t.startswith("Ingen anslutning")]   # the header says so too
+    assert img.size == (800, 480)
+
+
+def test_both_forecasts_missing_is_the_error_screen(monkeypatch):
+    said = spoken(monkeypatch)
+    render.render(None, LOC, NOW, TZ, layout="compare", second=(None, LULEA))
+    assert "Kunde inte hämta väder" in [t for t, _ in said]
+
+
+def test_layouts_are_in_button_order():
+    assert list(render.LAYOUTS) == list(config.LAYOUTS) == ["overview", "week", "compare"]
+
+
+# --- the change rule ------------------------------------------------------------
+def test_identical_compare_screens_do_not_change():
+    assert schedule.noticeable_change(two_summary(), two_summary()) is None
+
+
+def test_the_other_places_days_count():
+    fc2 = forecast2()
+    other = "snow" if day_of(fc2, 2).symbol != "snow" else "fog"
+    new = copy.deepcopy(fc2)
+    day_of(new, 2).symbol = other
+    assert "symbol" in schedule.noticeable_change(two_summary(), two_summary(b=new))
+    new = copy.deepcopy(fc2)
+    day_of(new, 3).tmin -= 4
+    assert "temperature" in schedule.noticeable_change(two_summary(), two_summary(b=new))
+
+
+def test_the_first_places_days_count():
+    new = copy.deepcopy(forecast())
+    day_of(new, 3).tmax += 4
+    assert "temperature" in schedule.noticeable_change(two_summary(), two_summary(a=new))
+
+
+def test_a_small_move_in_either_place_does_not_count():
+    new = copy.deepcopy(forecast2())
+    day_of(new, 2).tmax += 1
+    assert schedule.noticeable_change(two_summary(), two_summary(b=new)) is None
+
+
+def test_the_pair_is_part_of_the_identity():
+    base_summary = two_summary()
+    assert "location" in schedule.noticeable_change(base_summary, two_summary(second_loc=KIRUNA))
+    # reordered: the same two places, the other way round
+    swapped = two_summary(a=forecast2(), b=forecast(), loc=LULEA, second_loc=LOC)
+    assert "location" in schedule.noticeable_change(base_summary, swapped)
+    assert schedule.identity(LOC, "compare", "sv") != schedule.identity(LOC, "compare", "sv", (), LULEA)
+    # other layouts keep the identity they always had
+    assert schedule.identity(LOC, "overview", "sv", ["04:00"]) == \
+        [LOC["name"], LOC["lat"], LOC["lon"], "yr", "overview", "sv", ["04:00"]]
+
+
+def test_a_forecast_arriving_for_a_missing_band_counts():
+    old = schedule.summarize(forecast(), LOC, NOW, TZ, "sv", "compare", second=(None, LULEA))
+    assert "days" in old and old["days2"] == {}
+    assert schedule.noticeable_change(old, two_summary()) is not None
+    assert schedule.noticeable_change(old, old) is None
+
+
+def test_nothing_to_show_in_either_band_is_a_summary_without_days():
+    s = schedule.summarize(None, LOC, NOW, TZ, "sv", "compare", "error", second=(None, LULEA))
+    assert "days" not in s and s["warn"] == "error"
+
+
+def test_matches_identity_needs_the_pair():
+    s = two_summary()
+    assert schedule.matches_identity(s, LOC, "compare", "sv", (), LULEA)
+    assert not schedule.matches_identity(s, LOC, "compare", "sv", (), KIRUNA)
+    assert not schedule.matches_identity(s, LOC, "compare", "sv")
+
+
+# --- stations -------------------------------------------------------------------
+@pytest.fixture
+def pair(setup, monkeypatch):                                # noqa: F811
+    """A station with Stockholm and Luleå saved, the compare layout and per-place forecasts."""
+    make, path, tmp, box, calls = setup
+    cfg = config.load(path)
+    cfg["locations"] = [dict(LOC), dict(LULEA)]
+    cfg["layout"] = "compare"
+    config.save(cfg, path)
+    fcs = {"Stockholm": forecast(), "Luleå": forecast2()}
+    fails = set()
+
+    def get(loc, tz, contact=""):
+        calls.append(loc["name"])
+        if loc["name"] in fails:
+            raise ProviderError("no network")
+        return fcs[loc["name"]]
+    monkeypatch.setattr(appmod, "get_forecast", get)
+
+    def build():
+        st = make()
+        st.display = Panel()
+        return st
+    return build, path, fcs, fails, calls
+
+
+def test_compose_fetches_both_places(pair):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    img, summary = st.compose(st.load_config(), now_at(15, 50))
+    assert calls == ["Stockholm", "Luleå"]
+    assert "days2" in summary and summary["id"][4] == "compare" and summary["id"][-1][0] == "Luleå"
+    assert img.size == (800, 480)
+
+
+def test_compose_falls_back_to_the_overview_with_one_place(pair):
+    build, path, fcs, fails, calls = pair
+    cfg = config.load(path)
+    cfg["locations"] = [dict(LOC)]
+    cfg["active_location"] = 0
+    config.save(cfg, path)
+    st = build()
+    img, summary = st.compose(st.load_config(), now_at(15, 50))
+    assert calls == ["Stockholm"] and "days2" not in summary and summary["id"][4] == "overview"
+    assert "hours" in summary
+    assert st.screen_known(st.load_config(), now_at(15, 50)) is False   # nothing shown yet
+    st.show(st.load_config(), img, summary)
+    assert st.screen_known(st.load_config(), now_at(15, 50))
+
+
+def test_the_second_place_wraps_round(pair):
+    build, path, fcs, fails, calls = pair
+    cfg = config.load(path)
+    cfg["locations"].append(dict(KIRUNA))
+    cfg["active_location"] = 2
+    assert appmod.second_location(cfg)["name"] == "Stockholm"
+    cfg["active_location"] = 0
+    assert appmod.second_location(cfg)["name"] == "Luleå"
+
+
+def test_a_failed_second_fetch_keeps_the_cache_and_marks_it_old(pair):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    st.compose(st.load_config(), now_at(15, 50))
+    fails.add("Luleå")
+    _, summary = st.compose(st.load_config(), now_at(15, 55))
+    assert summary["warn"] == "stale" and summary["days2"]
+
+
+def test_a_second_place_never_fetched_has_an_empty_band(pair):
+    build, path, fcs, fails, calls = pair
+    fails.add("Luleå")
+    st = build()
+    _, summary = st.compose(st.load_config(), now_at(15, 50))
+    assert summary["days2"] == {} and summary["days"] and summary["warn"] == ""
+    assert schedule.panel_rank(summary) == 3
+
+
+def test_both_places_failing_is_the_error_screen(pair):
+    build, path, fcs, fails, calls = pair
+    fails.update(["Stockholm", "Luleå"])
+    st = build()
+    _, summary = st.compose(st.load_config(), now_at(15, 50))
+    assert summary["warn"] == "error" and "days" not in summary
+
+
+def test_a_change_in_the_second_place_redraws_and_nothing_else_does(pair):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    assert step(st, now_at(15, 50))
+    n = len(st.display.frames)
+    fcs["Stockholm"] = dataclasses.replace(fcs["Stockholm"], fetched=fcs["Stockholm"].fetched + timedelta(minutes=9))
+    assert not st.check(st.load_config(), now_at(15, 56))
+    new = copy.deepcopy(fcs["Luleå"])
+    day_of(new, 2).tmax += 5
+    fcs["Luleå"] = new
+    assert st.check(st.load_config(), now_at(15, 57))
+    assert len(st.display.frames) == n + 1
+
+
+def test_a_compare_redraw_is_never_partial(pair):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    step(st, now_at(15, 50))
+    new = copy.deepcopy(fcs["Luleå"])
+    day_of(new, 2).tmax += 5
+    fcs["Luleå"] = new
+    cfg = st.load_config()
+    img, summary = st.compose(cfg, now_at(15, 56))
+    assert schedule.noticeable_change(st.shown, summary)
+    assert st.partial_regions(cfg, img, summary) is None
+    assert st.check(cfg, now_at(15, 56))
+    assert st.display.modes[-1] == "full"
+
+
+def test_a_partial_is_still_allowed_for_the_overview(pair):
+    build, path, fcs, fails, calls = pair
+    cfg = config.load(path)
+    cfg["layout"] = "overview"
+    config.save(cfg, path)
+    st = build()
+    step(st, now_at(15, 50))
+    new = copy.deepcopy(fcs["Stockholm"])
+    day_of(new, 2).tmax += 5
+    fcs["Stockholm"] = new
+    assert st.check(st.load_config(), now_at(15, 56))
+    assert st.display.modes[-1] == "partial"
+
+
+def test_a_restart_trusts_a_stored_compare_screen_only_for_the_same_pair(pair):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    step(st, now_at(15, 50))
+    again = build()
+    assert again.screen_known(again.load_config(), now_at(15, 55))
+    cfg = config.load(path)
+    cfg["locations"].append(dict(KIRUNA))
+    cfg["active_location"] = 1          # Luleå on top, Kiruna below
+    config.save(cfg, path)
+    assert not again.screen_known(again.load_config(), now_at(15, 55))
+
+
+def test_interval_mode_still_skips_an_unchanged_compare_frame(pair, monkeypatch):
+    build, path, fcs, fails, calls = pair
+
+    class Clock(datetime):          # interval redraws ask for "now": hold it at the sample's day
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+    monkeypatch.setattr(appmod, "datetime", Clock)
+    cfg = config.load(path)
+    cfg["refresh_times"] = []
+    config.save(cfg, path)
+    st = build()
+    assert step(st, now_at(10, 1))
+    n = len(st.display.frames)
+    assert not step(st, now_at(10, 15))
+    assert len(st.display.frames) == n
+    new = copy.deepcopy(fcs["Luleå"])
+    day_of(new, 2).tmax += 5
+    fcs["Luleå"] = new
+    assert step(st, now_at(10, 30))
+    assert len(st.display.frames) == n + 1
+
+
+# --- buttons --------------------------------------------------------------------
+def press(st, *actions):
+    for a in actions:
+        st.press(a)
+    return st.apply_actions(st.load_config())
+
+
+def test_c_cycles_all_three_layouts(pair):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    cfg = config.load(path)
+    cfg["layout"] = "overview"
+    config.save(cfg, path)
+    seen = [press(st, "next_layout")["layout"] for _ in range(4)]
+    assert seen == ["week", "compare", "overview", "week"]
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_a_and_b_move_the_pair_along_the_list(pair, n):
+    build, path, fcs, fails, calls = pair
+    cfg = config.load(path)
+    cfg["locations"] = [dict(LOC), dict(LULEA), dict(KIRUNA)][:n]
+    config.save(cfg, path)
+    st = build()
+    names = [l["name"] for l in config.load(path)["locations"]]
+
+    def pair_now():
+        c = st.load_config()
+        return [config.active_location(c)["name"], appmod.second_location(c)["name"]]
+    assert pair_now() == names[:2]
+    press(st, "next_location")
+    assert pair_now() == [names[1], names[2 % n]]            # A,B becomes B,C (with two: swapped)
+    press(st, "previous_location")
+    assert pair_now() == names[:2]
+    press(st, "previous_location")
+    assert pair_now() == [names[-1], names[0]]               # wraps round
+    press(st, "next_location", "next_location")
+    assert pair_now() == [names[1], names[2 % n]]

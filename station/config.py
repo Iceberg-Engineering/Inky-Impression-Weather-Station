@@ -19,7 +19,7 @@ MAX_REFRESH_TIMES = 12
 MIN_TIME_GAP = 5  # minutes between two refresh times
 
 PROVIDERS = ("yr", "smhi")
-LAYOUTS = ("overview", "week")
+LAYOUTS = ("overview", "week", "compare")
 NIGHT_MODES = ("auto", "on", "off")
 LANGUAGES = ("sv", "en")
 

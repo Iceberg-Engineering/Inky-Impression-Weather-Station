@@ -326,6 +326,7 @@
     <input type="hidden" name="anchor" value="#display">
     <fieldset><legend>{{ t.layout }}</legend>
       <div class="seg">{% for l in layouts %}<label><input type="radio" name="layout" value="{{ l }}" {{ 'checked' if c.layout == l }}>{{ t[l] }}</label>{% endfor %}</div>
+      {% if c.locations|length < 2 %}<p class="hint">{{ t.compare_hint }}</p>{% endif %}
     </fieldset>
     <fieldset><legend>{{ t.night_mode }}</legend>
       <div class="seg">{% for m in ['auto','on','off'] %}<label><input type="radio" name="night_mode" value="{{ m }}" {{ 'checked' if c.night_mode == m }}>{{ 'Auto' if m == 'auto' else t[m] }}</label>{% endfor %}</div>

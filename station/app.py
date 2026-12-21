@@ -38,6 +38,22 @@ def use_night_theme(cfg, location, now):
     return not is_daylight(now, location["lat"], location["lon"])
 
 
+def second_location(cfg):
+    """The place drawn below the active one in the compare layout: the next in the list,
+    wrapping round. None with only one place saved."""
+    locs = cfg["locations"]
+    if len(locs) < 2:
+        return None
+    return locs[(cfg["active_location"] + 1) % len(locs)]
+
+
+def effective_layout(cfg):
+    """The layout actually drawn: "compare" needs two places and is the overview without."""
+    if cfg["layout"] == "compare" and second_location(cfg) is None:
+        return "overview"
+    return cfg["layout"]
+
+
 SETTLE = 1.5     # wait for more presses before a redraw, so A-A-A skips two places
 CHECK_EVERY = 60  # how often to look for hotspot changes between redraws
 LOOK_EVERY = 300  # a panel without a forecast looks for one this often (seconds)
@@ -170,6 +186,33 @@ class Station:
         if self.showing_info:   # shows the hotspot's name, password and address when it is up
             return (render_info(netinfo.summary(), cfg, now, __version__, hotspot=hotspot),
                     schedule.other_screen("info"))
+        layout = effective_layout(cfg)
+        other = second_location(cfg) if layout == "compare" else None
+        forecast, error = self._forecast_for(loc, tz, cfg)
+        second = None
+        if other is not None:
+            other_tz = ZoneInfo(other.get("timezone") or cfg["timezone"])
+            second = (self._forecast_for(other, other_tz, cfg)[0], other)
+        if hotspot and forecast is None and (second is None or second[0] is None):
+            return render_setup(hotspot, cfg), schedule.other_screen("setup")
+        nxt = self.upcoming_check(cfg, now)
+        station_tz = ZoneInfo(cfg["timezone"])
+        used = self.used_times(cfg, now) if nxt else []
+        img = render(forecast, loc, now, tz, lang=cfg["language"], layout=layout,
+                     night=use_night_theme(cfg, loc, now),
+                     error=error if forecast is None else None, next_check=nxt,
+                     check_times=used or None, clock_tz=station_tz, second=second)
+        shown = [f for f in (forecast, second[0] if second else None) if f is not None]
+        if not shown and error:
+            warn = "error"
+        else:
+            warn = "stale" if any(f.stale for f in shown) else ""
+        return img, schedule.summarize(forecast, loc, now, tz, cfg["language"], layout, warn,
+                                       [t.strftime("%H:%M") for t in used], second)
+
+    def _forecast_for(self, loc, tz, cfg):
+        """(forecast or None, error text or None) for one place: a fresh one, else the last
+        good one marked stale, else None."""
         key = (loc["name"], loc["lat"], loc["lon"], loc["provider"])
         error = None
         try:
@@ -180,18 +223,7 @@ class Station:
         forecast = self.forecasts.get(key)
         if forecast is not None and error:
             forecast = dataclasses.replace(forecast, stale=True)   # kept from an earlier fetch
-        if hotspot and forecast is None:
-            return render_setup(hotspot, cfg), schedule.other_screen("setup")
-        nxt = self.upcoming_check(cfg, now)
-        station_tz = ZoneInfo(cfg["timezone"])
-        used = self.used_times(cfg, now) if nxt else []
-        img = render(forecast, loc, now, tz, lang=cfg["language"], layout=cfg["layout"],
-                     night=use_night_theme(cfg, loc, now),
-                     error=error if forecast is None else None, next_check=nxt,
-                     check_times=used or None, clock_tz=station_tz)
-        warn = "error" if forecast is None and error else ("stale" if forecast and forecast.stale else "")
-        return img, schedule.summarize(forecast, loc, now, tz, cfg["language"], cfg["layout"], warn,
-                                       [t.strftime("%H:%M") for t in used])
+        return forecast, error
 
     def frame(self, cfg, now=None, hotspot=None, force_setup=False):
         return self.compose(cfg, now, hotspot, force_setup)[0]
@@ -263,9 +295,11 @@ class Station:
         Only at set times, only a forecast replacing a forecast of the same day, place,
         layout, language and check times (so never the first draw of a new day, which clears
         colour drift), only in the same theme, only on a panel whose last frame we hold, and
-        never more than MAX_PARTIALS in a row."""
+        never more than MAX_PARTIALS in a row, and never in the compare layout (two forecasts
+        change at different times: a full redraw is simpler and safer)."""
         old, shown = self.shown, self.last_frame
-        if (not cfg["refresh_times"] or shown is None or self.partials >= MAX_PARTIALS
+        if (not cfg["refresh_times"] or shown is None or effective_layout(cfg) == "compare"
+                or self.partials >= MAX_PARTIALS
                 or schedule.panel_rank(old) != 3 or old.get("screen") != "forecast"
                 or summary.get("screen") != "forecast" or "days" not in summary
                 or old.get("date") != summary.get("date") or old.get("id") != summary.get("id")
@@ -289,8 +323,11 @@ class Station:
         configured?"""
         shown = self.shown
         used = [t.strftime("%H:%M") for t in self.used_times(cfg, now)]
-        return (schedule.matches_identity(shown, cfgmod.active_location(cfg), cfg["layout"],
-                                          cfg["language"], used) and shown.get("warn") != "error")
+        layout = effective_layout(cfg)
+        return (schedule.matches_identity(shown, cfgmod.active_location(cfg), layout,
+                                          cfg["language"], used,
+                                          second_location(cfg) if layout == "compare" else None)
+                and shown.get("warn") != "error")
 
     def panel_frame(self, cfg):
         """The last frame drawn, if the panel shows a forecast; else None (render fresh).
