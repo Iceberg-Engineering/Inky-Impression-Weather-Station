@@ -4,8 +4,9 @@
 Run this on the Pi with the station venv, with the service stopped, because
 both would otherwise fight over the panel:
 
+    curl -fsSL -o /tmp/flash_test.py https://raw.githubusercontent.com/Iceberg-Engineering/Inky-Impression-Weather-Station/feat/flash-test/tools/flash_test.py
     sudo systemctl stop weather-station
-    /opt/weather-station/.venv/bin/python tools/flash_test.py
+    sudo -u weather /opt/weather-station/.venv/bin/python /tmp/flash_test.py
     sudo systemctl start weather-station
 
 Steps (each is announced with a big number on the panel and a printed line,
@@ -75,19 +76,35 @@ def pattern(size, phase):
     return img
 
 
-def label(img, box, step, text):
-    """Big step number on a white plate in the middle of `box` (x, y, w, h)."""
+def label(img, box, step, invert=False, corner=False):
+    """Big step number on a plate; centred in `box` (x, y, w, h), or in its
+    top-left corner when `corner` is set. `invert` swaps plate and digit colours."""
     x, y, w, h = box
     d = ImageDraw.Draw(img)
-    size = max(min(h - 20, 160), 20)
+    size = max(min(h // 4 if corner else h - 20, 160), 20)
     f = font(size)
     s = str(step)
     l, t, r, b = d.textbbox((0, 0), s, font=f)
     tw, th = r - l, b - t
-    pw, ph = tw + 40, th + 30
-    px, py = x + (w - pw) // 2, y + (h - ph) // 2
-    d.rectangle([px, py, px + pw, py + ph], fill=COLOURS[1], outline=COLOURS[0], width=4)
-    d.text((px + 20 - l, py + 15 - t), s, font=f, fill=COLOURS[0])
+    if tw < size // 3:  # tiny bitmap fallback font: draw small, scale up
+        tile = Image.new("RGB", (tw + 2, th + 2), COLOURS[1])
+        ImageDraw.Draw(tile).text((1 - l, 1 - t), s, font=f, fill=COLOURS[0])
+        scale = max(size // max(th, 1), 1)
+        tile = tile.resize((tile.width * scale, tile.height * scale), Image.NEAREST)
+        tw, th, l, t = tile.width, tile.height, 0, 0
+    else:
+        tile = None
+    pad = 8 if corner else 20
+    pw, ph = tw + 2 * pad, th + 2 * pad
+    px, py = (x, y) if corner else (x + (w - pw) // 2, y + (h - ph) // 2)
+    plate, ink = (COLOURS[0], COLOURS[1]) if invert else (COLOURS[1], COLOURS[0])
+    d.rectangle([px, py, px + pw, py + ph], fill=plate, outline=ink, width=4)
+    if tile is not None:
+        if invert:
+            tile = tile.point(lambda v: 255 - v)
+        img.paste(tile, (px + pad, py + pad))
+    else:
+        d.text((px + pad - l, py + pad - t), s, font=f, fill=ink)
 
 
 def open_panel(model):
@@ -144,18 +161,20 @@ def main(argv=None):
     if ver is None:
         sys.exit("The inky library is not installed in this Python; use the station venv.")
     if version_tuple(ver) < (2, 7, 1):
-        print("WARNING: inky %s is older than 2.7.1; partial refresh may be missing or fail "
-              "(2.7.1 fixes a cold-room timeout). Partial steps may be skipped." % ver)
+        print("WARNING: inky %s is older than 2.7.1; partial refresh may be missing "
+              "(set_region arrived in 2.7.0), and a refresh in a cold room may time out and "
+              "cut the step short (fixed in 2.7.1)." % ver)
 
-    panel = open_panel(args.model)
-    cls = type(panel)
-    print("panel: %s %dx%d" % (cls.__name__, *panel.resolution))
-    has_region = hasattr(panel, "set_region") and hasattr(panel, "reset_region")
-
-    current = Image.new("RGB", (W, H), COLOURS[1])
-    phase = 0
     results = []
+    code = 0
     try:
+        panel = open_panel(args.model)
+        cls = type(panel)
+        print("panel: %s %dx%d" % (cls.__name__, *panel.resolution))
+        has_region = hasattr(panel, "set_region") and hasattr(panel, "reset_region")
+
+        current = Image.new("RGB", (W, H), COLOURS[1])
+        phase = 0
         for n in steps:
             title, speed_name, region = STEPS[n]
             if speed_name and not hasattr(cls, speed_name):
@@ -171,10 +190,10 @@ def main(argv=None):
                 x, y, w, h = region
                 img = current.copy()
                 img.paste(pattern((w, h), phase), (x, y))
-                label(img, region, n, title)
+                label(img, region, n, invert=bool(phase % 2), corner=True)
             else:
                 img = pattern((W, H), phase)
-                label(img, (0, 0, W, H), n, title)
+                label(img, (0, 0, W, H), n, invert=bool(phase % 2))
 
             print("\n=== Step %d: %s ===" % (n, title))
             if not args.yes:
@@ -182,17 +201,20 @@ def main(argv=None):
             else:
                 time.sleep(2)
 
-            # the driver reads self.speed on every refresh, so no need to reopen
-            panel.speed = getattr(cls, speed_name)
-
             t0 = time.time()
             print("start: %s" % stamp(t0))
             try:
+                # the driver reads self.speed on every refresh, so no need to reopen
+                panel.speed = getattr(cls, speed_name)
                 if region:
                     x, y, w, h = region
                     panel.set_region(x, y, w, h)
                 panel.set_image(img)
                 panel.show()
+            except Exception as exc:
+                print("step %d FAILED: %s: %s" % (n, type(exc).__name__, exc))
+                results.append((n, title, "FAILED (%s)" % type(exc).__name__))
+                continue
             finally:
                 if region:
                     try:
@@ -205,12 +227,16 @@ def main(argv=None):
             results.append((n, title, "%s -> %s  %.1f s" % (stamp(t0), stamp(t1), t1 - t0)))
     except KeyboardInterrupt:
         print("\ninterrupted")
-
-    print("\nSummary")
-    for n, title, res in results:
-        print("  %d  %-48s %s" % (n, title, res))
-    print("\nNow start the station again: sudo systemctl start weather-station")
-    return 0
+        code = 130
+    except (Exception, SystemExit) as exc:  # e.g. PermissionError, or gpiodevice exiting on busy pins
+        print("\nERROR: %s: %s" % (type(exc).__name__, exc))
+        code = 1
+    finally:
+        print("\nSummary")
+        for n, title, res in results:
+            print("  %d  %-48s %s" % (n, title, res))
+        print("\nNow start the station again: sudo systemctl start weather-station")
+    return code
 
 
 if __name__ == "__main__":
