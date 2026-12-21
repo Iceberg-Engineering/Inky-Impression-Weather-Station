@@ -1,6 +1,8 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from station import app, config, netwatch, render
 
 
@@ -61,6 +63,20 @@ def test_info_and_setup_screens():
     img = render.render_setup({"ssid": "Vaderstation-setup", "password": "vaderstation",
                                "url": "http://10.42.0.1"}, cfg)
     assert {c for _, c in img.getcolors(64)} <= set(render.INK.values())
+
+
+@pytest.mark.parametrize("hotspot", [None, {"ssid": "Vaderstation-setup", "password": "x" * 30,
+                                              "url": "http://10.42.0.1:8080"}])
+def test_info_screen_keeps_long_values_on_the_panel(hotspot):
+    cfg = config.load("/nonexistent.json")
+    info = {"hostname": "vaderstation", "ips": ["192.168.100.200", "10.55.0.1"],
+            "ssid": "A very long network name that goes on",
+            "tailscale": {"ip": "100.101.102.103",
+                          "name": "vaderstation.tail-something-long.ts.net", "online": True}}
+    img = render.render_info(info, cfg, datetime(2026, 10, 19, 12), "2.0.0", hotspot=hotspot)
+    bg = img.getpixel((799, 479))
+    edge = img.crop((800 - 8, 80, 800, 420))          # the right margin, below the title
+    assert {c for _, c in edge.getcolors(64)} == {bg}
 
 
 class FakeNM:

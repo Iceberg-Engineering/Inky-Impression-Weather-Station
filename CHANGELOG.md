@@ -53,7 +53,9 @@ Impression.
   was fetched, never the current time. The info screen says when it was
   drawn ("Ritad 16:50").
 - **Buttons redraw at once**, in one flash, also without WiFi. The info
-  screen shows the setup hotspot's name, password and address.
+  screen shows the setup hotspot's name, password and address. Its remote
+  help row shows the short Tailscale name and IP, and a long WiFi name or
+  address is made smaller so nothing runs off the screen.
 - **Saving in the dashboard redraws only if the screen would change**, in
   both modes: a new place, layout, language, check times or rotation.
   Saving something the screen doesn't show, such as the contact, leaves it
