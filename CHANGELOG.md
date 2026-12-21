@@ -18,7 +18,7 @@ Impression.
 ### Added
 
 - A third layout, **Jämför** (compare): two places at once, the current one
-  and the next in the list, each with now, today and five days. Button C
+  and the next in the list, each with now, today (high, low, wind and rain) and five days. Button C
   cycles all three layouts. Versions before the low-flash release (PR #7)
   stop if Jämför is saved, so switch to Översikt or Vecka before rolling
   back to one of them. From that release on, an unknown layout shows the

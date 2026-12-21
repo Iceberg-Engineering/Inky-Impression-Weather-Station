@@ -464,3 +464,48 @@ def test_a_cut_name_has_no_space_before_the_ellipsis():
     for n in range(10, 40):
         text = render._cut_to_fit(c, "Sommarstugan Gotland norra delen"[:n], 26, 150)
         assert not text.endswith(" …")
+
+
+# --- today's wind and rain ------------------------------------------------------
+def _today(wind, rain, hi=13.0, lo=8.0, name="Luleå"):
+    fc = forecast2()
+    for p in fc.points:
+        p.wind_speed = wind
+    for d in fc.days:
+        d.precip_mm, d.tmax, d.tmin = rain, hi, lo
+    return fc
+
+
+def _said_for_bands(monkeypatch, second):
+    said = spoken(monkeypatch)
+    first = forecast()
+    for p in first.points:
+        p.wind_speed = None
+    for d in first.days:
+        d.precip_mm = 0.0
+    render.render(first, LOC, NOW, TZ, layout="compare", second=(second, LULEA))
+    return said
+
+
+def test_wind_and_rain_are_drawn_in_the_today_section(monkeypatch):
+    said = _said_for_bands(monkeypatch, _today(7.4, 5.4))
+    assert ("7 m/s", None) in said and ("5.4 mm", "rain") in said
+
+
+def test_no_wind_or_rain_draws_nothing(monkeypatch):
+    said = _said_for_bands(monkeypatch, _today(None, 0.0))
+    assert not [t for t, _ in said if t.endswith("m/s") or t.endswith("mm")]
+
+
+def test_the_worst_case_stays_left_of_the_divider():
+    fc = _today(25.0, 15.0, hi=-12.0, lo=-18.0)
+    img = render.render(forecast(), LOC, NOW, TZ, layout="compare", second=(fc, LULEA))
+    bg = img.getpixel((0, 0))
+    y0 = 72 + 204
+    ink = [x for x in range(0, 290) for y in range(y0 + 150, y0 + 200) if img.getpixel((x, y)) != bg]
+    assert max(ink) < 280
+    # and the rain line clears the big temperature above and the high/low row below
+    rows = [y for y in range(y0 + 60, y0 + 200)
+            if any(img.getpixel((x, y)) != bg for x in range(120, 289))]
+    gaps = [b - a for a, b in zip(rows, rows[1:]) if b - a > 1]
+    assert gaps and min(gaps) >= 4          # blank lines between temperature, rain and high/low
