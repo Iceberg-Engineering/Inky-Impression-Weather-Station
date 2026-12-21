@@ -41,5 +41,5 @@ def parse(data):
 
 
 def get_forecast(location, tz, contact=""):
-    data, stale = fetch_json(URL.format(lat=location["lat"], lon=location["lon"]), contact)
-    return make_forecast(location, NAME, parse(data), stale, tz)
+    data, stale, fetched = fetch_json(URL.format(lat=location["lat"], lon=location["lon"]), contact)
+    return make_forecast(location, NAME, parse(data), stale, tz, fetched)

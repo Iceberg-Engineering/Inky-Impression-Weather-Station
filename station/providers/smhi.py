@@ -84,9 +84,10 @@ def get_forecast(location, tz, contact=""):
     last = None
     for url in URLS:
         try:
-            data, stale = fetch_json(url.format(lat=location["lat"], lon=location["lon"]), contact)
+            data, stale, fetched = fetch_json(url.format(lat=location["lat"], lon=location["lon"]),
+                                              contact)
             return make_forecast(location, NAME,
-                                 parse(data, location["lat"], location["lon"]), stale, tz)
+                                 parse(data, location["lat"], location["lon"]), stale, tz, fetched)
         except (ProviderError, KeyError) as exc:
             last = exc
     raise ProviderError("SMHI: %s" % last)
