@@ -11,13 +11,13 @@ display (800×480), driven by a Raspberry Pi Zero 2 W.
 - Forecasts from **Yr / MET Norway** or **SMHI**, chosen per location. No API key needed.
 - Any number of saved locations.
 - Two layouts: `overview` (now, next 12 hours, 7 days) and `week` (8 day tiles).
-- Clock, date, sunrise and sunset, with midnight sun and polar night handled.
-- Night theme (light text on black) after sunset, or forced on/off.
+- Date, sunrise and sunset, with midnight sun and polar night handled.
+- Night theme (light text on black) after sunset, or forced on/off. At set times, "auto" gives the light theme (see below).
 - Keeps showing the last forecast when the network drops, with a notice.
 
-The screen redraws every 15 minutes by default. A full refresh of the 7.3"
-panel takes about 30 seconds and flashes, so a ticking clock isn't practical;
-the clock shows the time of the last redraw.
+By default the screen redraws every 15 minutes. A redraw of the 7.3" panel
+flashes the whole screen for about two minutes, so there is a calmer mode
+too: see [Redraws and flashing](#redraws-and-flashing).
 
 ## Dashboard
 
@@ -26,7 +26,8 @@ any phone or computer on the same network. From there you can:
 
 - see what the screen shows and refresh it;
 - search for places and add, reorder, show or remove them;
-- change layout, night mode, language, refresh interval and quiet hours;
+- change layout, night mode, language, quiet hours, and when the screen
+  redraws (every few minutes, or at set times you choose);
 - add WiFi networks (all are remembered, highest priority wins), change
   their priority or remove them.
 
@@ -42,10 +43,80 @@ network and your tailnet. Set `dashboard.password` in the config to require one.
 | A | next location | |
 | B | previous location | |
 | C | next layout | |
-| D | refresh now | info screen: WiFi, IP, Tailscale name, dashboard address |
+| D | refresh now | info screen: WiFi, IP, Tailscale name, dashboard address, and the setup hotspot's name, password and address while it is up |
 
 Presses within about 1.5 seconds are combined into one redraw, so pressing A
-three times skips straight to the third location.
+three times skips straight to the third location. A press always redraws at
+once, in a single flash, because the person pressing is not watching the
+screen. This holds during a WiFi outage too, even while the setup hotspot is
+up. The info screen is temporary: the next check puts the forecast back.
+
+## Redraws and flashing
+
+Every full redraw flashes the panel through its colours for about two
+minutes. No driver setting turns that off. To keep it rare, the station can
+redraw only at set times, and only when something has really changed.
+
+**Set times.** Put `"refresh_times": ["04:00", "09:00", "12:00", "14:00", "22:00"]`
+in the config, or choose "At set times" under the redraw setting in the
+dashboard. The station then looks at the screen only at those times and
+ignores `refresh_minutes`. Leave the list empty (the default) for the plain
+"every N minutes" mode. Old configs keep working.
+
+**What counts as a change.** At a check, the station redraws only if:
+
+- the date is new;
+- a forecast day you can see has changed: its weather symbol (a sun by day
+  and a moon by night count as the same), rain starting or stopping, or a
+  shown temperature moving by 2 degrees or more;
+- a new day has come into view;
+- you changed location, layout or language.
+
+These do not count: the "now" box and today's own cell (they swing during
+the day anyway), old data on its own, and the data becoming fresh again
+after an outage. No change means no redraw, and the screen stays still.
+Restarts, reboots and power cuts do not redraw a screen that is known and
+unchanged.
+
+**The header.** There is no ticking clock. The left side says "Prognos från
+09:00", the time the data was really fetched, or "Ingen anslutning · prognos
+från 09:00" when the network is down. The right side says "Kan ändras kl 04
+· 09 · 12 · 14 · 22": the times the screen may change.
+
+**Buttons.** A button press redraws at once, one flash per press burst. In
+set-times mode, saving in the dashboard redraws only if the location, layout
+or language changed. "Refresh the screen now" always redraws.
+
+**Without WiFi.** The forecast stays, marked offline. The setup hotspot's
+screen appears only on a unit that has no forecast at all. A panel with no
+forecast looks for one every 5 minutes outside quiet hours.
+
+**Partial refresh.** At a daytime check, if only a small area changed, the
+station redraws just that area (at most two rectangles and a quarter of the
+panel). The first redraw of a day (04:00 in the example) is always full, as
+are a new place, layout, language or theme, and every seventh redraw in a
+row. It needs the `inky` driver version 2.7.1 or newer (`requirements.txt`
+pins `inky>=2.7.1,<3`); with an older driver, every redraw is full.
+
+**Light theme.** In set-times mode `night_mode` "auto" always gives the
+light theme, since a screen drawn at 22:00 stays up for hours. "on" is
+always dark.
+
+**After boot.** The Pi has no battery clock, so the station waits for the
+time to be set from the network, at most 10 minutes, before its first check.
+
+**State file.** `state/screen.json` records what the panel shows, so a
+restart does not redraw it. It is safe to delete: the next check redraws
+once.
+
+**Accessibility.** Flashing light can be uncomfortable, or a risk, for people
+who are sensitive to it. A redraw flashes for about two minutes. Set times,
+the change rule and partial refresh keep full-screen flashing rare and the
+rest small. WCAG 2.3.1 asks for no more than 3 flashes per second. At the
+driver's normal speed (the one used) we measured about 1.5 per second from a
+video; the faster speeds go to about 3.2. This is a guide from a 30 fps
+phone video, not a clearance. The measurements and method are in
+[`docs/plans/2026-12-20-low-flash.md`](docs/plans/2026-12-20-low-flash.md).
 
 ## Install
 
@@ -129,8 +200,9 @@ measure your board first.
 | `timezone` | IANA zone, e.g. `Europe/Stockholm`. |
 | `language` | `sv` or `en`. |
 | `layout` | `overview` or `week`. |
-| `refresh_minutes` | Minutes between redraws, at least 5. |
-| `night_mode` | `auto` (dark between sunset and sunrise), `on` or `off`. |
+| `refresh_minutes` | Minutes between redraws, at least 5. Used only when `refresh_times` is empty. |
+| `refresh_times` | List of local `"HH:MM"` times to check for a redraw, e.g. `["04:00", "12:00", "22:00"]`. At most 12, at least 5 minutes apart, and at least one outside `quiet_hours`. Empty (default) means every `refresh_minutes`. See [Redraws and flashing](#redraws-and-flashing). |
+| `night_mode` | `auto` (dark between sunset and sunrise; the light theme when `refresh_times` is set), `on` or `off`. |
 | `quiet_hours` | `{"start": "23:00", "end": "06:00"}` pauses redraws overnight; empty strings disable it. |
 | `display` | `rotate` (0/90/180/270) and `saturation` (0–1). |
 | `buttons` | `pins`: BCM pins for A–D, default `[5, 6, 16, 24]`; `enabled`. |
