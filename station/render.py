@@ -126,11 +126,15 @@ def check_note(check_times, next_check, lang, count=None):
     return "%s %s" % (s["may_change"], " · ".join(names))
 
 
-def forecast_note(forecast, tz, lang, short=False):
-    """"Forecast from 09:00", or "Offline · forecast from 09:00" for old data
-    (short: "Forecast 09:00", "Offline · 09:00")."""
+def forecast_note(forecast, tz, lang, short=False, today=None):
+    """"Updated 09:00", or "Offline · updated 09:00" for old data (short: "Updated 09:00",
+    "Offline · 09:00"). Data fetched on an earlier day than `today` gets the weekday
+    too: "Offline · updated Sun 12:07"."""
     s = strings(lang)
-    when = forecast.fetched.astimezone(tz).strftime("%H:%M")
+    fetched = forecast.fetched.astimezone(tz)
+    when = fetched.strftime("%H:%M")
+    if today is not None and fetched.date() != today:
+        when = "%s %s" % (s["days"][fetched.weekday()], when)
     key = "forecast_offline" if forecast.stale else "forecast_from"
     return s[key + ("_short" if short else "")] % when
 
@@ -145,9 +149,13 @@ def _fit_note(c, check_times, next_check, lang, room):
     return None
 
 
-def _fit_name(c, name, room):
-    """The place name, at the largest size from 40 down to 26 px that fits in `room` px."""
-    for size in range(40, 25, -2):
+NAME_WITH_NOTE = 36     # largest place-name size above a second line
+
+
+def _fit_name(c, name, room, biggest=40):
+    """The place name, at the largest size from `biggest` down to 26 px that fits in
+    `room` px."""
+    for size in range(biggest, 25, -2):
         if c.width(name, size, True) <= room:
             return size
     return 26
@@ -161,30 +169,31 @@ def _header(c, location, now, lang, forecast, error, next_check=None, check_time
     right."""
     s = strings(lang)
     date_text = "%s %d %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1])
-    set_times = next_check is not None
-    y = 28
-    date_w = c.width(date_text, 34, True)
-    size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24)
-    c.text((16, y), location["name"], size, bold=True, anchor="lm")
-    c.text((WIDTH - 16, y), date_text, 34, bold=True, anchor="rm")
-    left, note = None, None
     ctz = clock_tz or now.tzinfo
-    if not set_times:
+    today = now.astimezone(ctz).date()
+    left, note = None, None
+    if next_check is None:
         if forecast is not None:   # without one, the error screen says so itself
-            left = forecast_note(forecast, ctz, lang)
+            left = forecast_note(forecast, ctz, lang, today=today)
     elif forecast is None:
         note = _fit_note(c, check_times, next_check, lang, WIDTH - 32)
     else:
         # the whole list; else the times from the next one on, as many as fit; else the
         # left note in its short form
         for short in (False, True):
-            left = forecast_note(forecast, ctz, lang, short)
+            left = forecast_note(forecast, ctz, lang, short, today)
             room = WIDTH - 32 - c.width(left, 20, True) - 24
             note = _fit_note(c, check_times, next_check, lang, room)
             if note:
                 break
         else:
             note = check_note(check_times, next_check, lang, 1)
+    date_w = c.width(date_text, 34, True)
+    # with a second line the name must clear it (descenders), so it is a little smaller
+    size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24,
+                     NAME_WITH_NOTE if (left or note) else 40)
+    c.text((16, 28), location["name"], size, bold=True, anchor="lm")
+    c.text((WIDTH - 16, 28), date_text, 34, bold=True, anchor="rm")
     if left:
         c.text((16, 63), left, 20, role="warn" if forecast.stale else "fg", bold=True, anchor="ls")
     if note:
@@ -317,9 +326,9 @@ def render(forecast, location, now, tz, lang="sv", layout="overview", night=Fals
            next_check=None, check_times=None, clock_tz=None):
     """Return a PIL image. `forecast` may be None when nothing has ever been fetched.
 
-    `next_check` (an aware datetime) switches the header to set-times mode: no clock, but
-    the age of the forecast and the times the screen may change (`check_times`, in
-    `clock_tz`, the station's own time zone)."""
+    The header never shows a clock, only when the forecast was fetched. `next_check` (an
+    aware datetime) only adds the "May change at ..." note with the times the screen may
+    change (`check_times`, in `clock_tz`, the station's own time zone)."""
     c = Canvas("night" if night else "day")
     _header(c, location, now, lang, forecast, error, next_check, check_times, clock_tz)
     if forecast and forecast.points:

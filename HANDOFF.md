@@ -34,7 +34,7 @@ own, and be reachable for remote support over **Tailscale**.
 | MET Norway identification | Send a real `contact` in the User-Agent; never send the `you@example.com` placeholder (MET returns 403 for it). | Found on hardware, 2026-10-26. |
 | Locations | Any number, stored in `config.json`; each has its own provider, changeable in place from the dashboard. | Owner request. |
 | Layouts | `overview` (now, next 12 h, 7 days) and `week` (8 day tiles). | |
-| Clock | Redraw every ~15 min plus on button press; show time of last redraw. No ticking clock. | A full refresh takes ~30 s and flashes. |
+| Clock | Interval (default every 15 min) or set times, plus button presses. The header shows when the forecast was fetched, never the current time; the info screen says when it was drawn. | A full refresh takes ~30 s and flashes. |
 | Night mode | `auto` (sunset to sunrise, NOAA equations incl. midnight sun / polar night), `on`, `off`. | |
 | Buttons | A next location, B previous, C next layout, D refresh; hold D 3 s for an info screen (WiFi, IP, Tailscale name, dashboard URL). BCM pins 5, 6, 16, 24. Presses within 1.5 s merge into one redraw. | |
 | Dashboard | Flask + **htmx**, no build step, served by the station on port 8080. Concept "A" (light cards, live panel image as hero) with a bottom tab bar on phones and a System tab (last update, WiFi signal in %, Tailscale, version, log). Light/dark follows the OS with a manual toggle. | Lightest option for a Pi Zero; picked by owner 2026-10-27. Mock-ups in [`docs/handoff/`](docs/handoff). |
