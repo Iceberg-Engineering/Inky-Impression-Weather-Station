@@ -45,10 +45,12 @@ Impression.
   old data do not.
 - **A clearer header.** "Prognos från 09:00" and "Kan ändras kl 04 · 09 ·
   12". The ticking clock is gone.
-- **Buttons redraw at once**, in one flash, also without WiFi. The info screen
+- **Buttons redraw at once**, in one flash, also without WiFi. In
+  set-times mode a dashboard save redraws only if the location, layout,
+  language, check times, quiet hours or rotation changed. The info screen
   shows the setup hotspot's name, password and address.
-- **Partial refresh.** Small daytime changes redraw only their area.
-  Needs `inky>=2.7.1`.
+- **Partial refresh where possible** (rarely, in practice: most redraws are
+  still full). Needs `inky>=2.7.1`.
 - **Light theme** for "auto" night mode in set-times mode.
 - **Safer restarts.** A restart or power cut no longer redraws an unchanged
   screen (`state/screen.json`, safe to delete). After boot the station waits
