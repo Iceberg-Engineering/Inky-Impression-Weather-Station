@@ -190,12 +190,12 @@ def test_error_screen_still_rolls_the_day_and_replaces_setup():
 
 
 @pytest.mark.parametrize("broken", [
-    {"v": 1}, {"v": 1, "screen": "forecast", "date": None, "days": None},
-    {"v": 1, "screen": "forecast", "id": None, "days": {"2026-10-20": []}},
-    {"v": 1, "screen": "forecast", "days": [], "id": 5},
-    {"v": 1, "screen": "forecast", "days": {"2026-10-23": "x"}, "date": "2026-10-19"},
-    {"v": 1, "screen": "forecast", "days": {"2026-10-23": ["a"]}, "hours": 3, "date": "2026-10-19"},
-    {"v": 1, "screen": 5}, {"v": 2}, {"v": 1, "days": {}}, [], "junk", 7, None,
+    {"v": schedule.STATE_VERSION}, {"v": schedule.STATE_VERSION, "screen": "forecast", "date": None, "days": None},
+    {"v": schedule.STATE_VERSION, "screen": "forecast", "id": None, "days": {"2026-10-20": []}},
+    {"v": schedule.STATE_VERSION, "screen": "forecast", "days": [], "id": 5},
+    {"v": schedule.STATE_VERSION, "screen": "forecast", "days": {"2026-10-23": "x"}, "date": "2026-10-19"},
+    {"v": schedule.STATE_VERSION, "screen": "forecast", "days": {"2026-10-23": ["a"]}, "hours": 3, "date": "2026-10-19"},
+    {"v": schedule.STATE_VERSION, "screen": 5}, {"v": schedule.STATE_VERSION + 1}, {"v": schedule.STATE_VERSION, "days": {}}, [], "junk", 7, None,
 ])
 def test_a_damaged_old_screen_means_redraw_not_a_crash(broken):
     assert schedule.noticeable_change(broken, summary())
@@ -236,17 +236,17 @@ def test_state_roundtrip_and_hostile_files(tmp_path):
 
 
 def test_failed_save_leaves_nothing_behind(tmp_path):
-    assert not schedule.save_state(str(tmp_path), {"v": 1, "bad": object()})
+    assert not schedule.save_state(str(tmp_path), {"v": schedule.STATE_VERSION, "bad": object()})
     assert list(tmp_path.iterdir()) == []
 
 
 # --- a panel without a forecast ---------------------------------------------
 @pytest.mark.parametrize("shown,rank", [
     (None, 0), ({"v": 0}, 0), ("x", 0),
-    ({"v": 1, "screen": "forecast", "warn": "error"}, 1),
-    ({"v": 1, "screen": "setup"}, 2),
-    ({"v": 1, "screen": "forecast", "days": {}}, 3),
-    ({"v": 1, "screen": "info"}, 3),
+    ({"v": schedule.STATE_VERSION, "screen": "forecast", "warn": "error"}, 1),
+    ({"v": schedule.STATE_VERSION, "screen": "setup"}, 2),
+    ({"v": schedule.STATE_VERSION, "screen": "forecast", "days": {}}, 3),
+    ({"v": schedule.STATE_VERSION, "screen": "info"}, 3),
 ])
 def test_panel_rank(shown, rank):
     assert schedule.panel_rank(shown) == rank
@@ -291,10 +291,14 @@ def test_header_wording_and_fallback():
     assert render.check_note(times, at(12), "en") == "May change at 04 · 09 · 12 · 14 · 22"
     assert render.check_note([t(9), t(12, 30)], at(12), "en") == "May change at 09 · 12:30"
     # a list that does not fit starts at the next time, never a single bare number
-    assert render.check_note(times, at(12), "en", 2) == "May change at 12 · 14"
+    assert render.check_note(times, at(12), "en", 2) == "May change at 12 · 14 …"
     assert render.check_note([t(4), t(12, 15), t(14), t(18, 45)], at(12, 15), "sv", 3) \
-        == "Kan ändras kl 12:15 · 14 · 18:45"
-    assert render.check_note(times, at(23), "en", 1) == "May change at 04"   # next is tomorrow's first
+        == "Kan ändras kl 12:15 · 14 · 18:45 …"
+    assert render.check_note(times, at(23), "en", 1) == "May change at 04 …"   # next is tomorrow's first
+    # after the evening's last check the trimmed list wraps into tomorrow
+    assert render.check_note(times, at(22), "en", 3) == "May change at 22 · 04 · 09 …"
+    assert render.check_note(times, at(23, 30), "en", 3) == "May change at 04 · 09 · 12 …"
+    assert "…" not in render.check_note(times, at(12), "en")
 
 
 def test_long_place_names_shrink_and_all_headers_fit():
@@ -398,7 +402,7 @@ def test_restart_after_a_changed_setting_looks_at_once(setup):
     assert step(again, now_at(15, 52))
 
 
-@pytest.mark.parametrize("damage", ["", "{", '{"v": 1, "screen": "forecast"}', "[1]"])
+@pytest.mark.parametrize("damage", ["", "{", '{"v": schedule.STATE_VERSION, "screen": "forecast"}', "[1]"])
 def test_restart_with_a_bad_state_file_draws_once(setup, damage):
     make, path, tmp, box, calls = setup
     (tmp / "state").mkdir()
@@ -539,14 +543,44 @@ def test_quiet_hours_hold_back_the_look_for_a_forecast(setup):
     assert not st.cycle(cfg, now_at(10, 0), None, False)
 
 
-def test_a_button_still_shows_the_setup_steps(setup):
+def test_a_button_during_the_hotspot_does_what_was_pressed_in_one_flash(setup):
     make, path, tmp, box, calls = setup
     st = make()
     step(st, now_at(15, 50))
-    hs = {"ssid": "S", "password": "p", "url": "u"}
-    st.press("refresh")
+    hs = {"ssid": "S", "password": "p", "url": "http://10.42.0.1:8080"}
+    n = len(st.display.frames)
+    st.press("next_layout")
     assert step(st, now_at(15, 51), hs, forced=True)
-    assert st.shown["screen"] == "setup"
+    assert st.shown["screen"] == "forecast" and st.shown["id"][4] == "week"
+    st.press("refresh")
+    assert step(st, now_at(15, 52), hs, forced=True)
+    for minute in range(53, 60):                     # and nothing more while the hotspot stays
+        st._looked = -1e9
+        assert not step(st, now_at(15, minute), hs)
+    assert len(st.display.frames) == n + 2 and st.shown["screen"] == "forecast"
+
+
+def test_the_info_screen_shows_the_hotspot_details(setup, monkeypatch):
+    make, path, tmp, box, calls = setup
+    seen = []
+    real = appmod.render_info
+    monkeypatch.setattr(appmod, "render_info", lambda *a, **k: seen.append(k.get("hotspot")) or real(*a, **k))
+    st = make()
+    step(st, now_at(15, 50))
+    hs = {"ssid": "Vaderstation-setup", "password": "hemligt-ord", "url": "http://10.42.0.1:8080"}
+    st.press("info")
+    assert step(st, now_at(15, 51), hs, forced=True)
+    assert st.shown["screen"] == "info" and seen == [hs]
+
+
+def test_info_rows_with_the_hotspot_fit_above_the_rule():
+    cfg = config.load("/nonexistent.json")
+    hs = {"ssid": "Vaderstation-setup", "password": "hemligt-ord", "url": "http://10.42.0.1:8080"}
+    info = {"hostname": "v", "ips": ["192.168.1.2"], "ssid": "Hemma"}
+    a = render.render_info(info, cfg, NOW, "x")
+    b = render.render_info(info, cfg, NOW, "x", hotspot=hs)
+    assert a.size == b.size == (800, 480) and a.tobytes() != b.tobytes()
+    assert len(b.crop((0, 421, 800, 423)).getcolors()) == 1     # the last row stays above the rule
 
 
 def test_error_does_not_replace_a_good_picture_but_rolls_the_day(setup):

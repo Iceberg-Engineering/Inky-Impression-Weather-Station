@@ -152,17 +152,19 @@ class Station:
     def compose(self, cfg, now=None, hotspot=None, force_setup=False):
         """Build the next frame. Returns (image, summary of what it shows).
 
-        While the setup hotspot is up, the setup steps replace the forecast only when a
-        button was pressed (`force_setup`) or there is no forecast at all. Otherwise a WiFi
-        outage keeps the last forecast, marked as old."""
+        While the setup hotspot is up, the setup steps are drawn only when there is no
+        forecast at all (or `force_setup`, used for the first screen of a unit with no clock
+        and by --once). A button press never forces them: a WiFi outage keeps the last
+        forecast, marked as old, and the info screen carries the hotspot details."""
         loc = cfgmod.active_location(cfg)
         tz = ZoneInfo(loc.get("timezone") or cfg["timezone"])
         now = (now or datetime.now(tz)).astimezone(tz)
         set_times = bool(cfg["refresh_times"])
         if hotspot and force_setup:
             return render_setup(hotspot, cfg), schedule.other_screen("setup")
-        if self.showing_info:
-            return (render_info(netinfo.summary(), cfg, now, __version__, drawn=set_times),
+        if self.showing_info:   # shows the hotspot's name, password and address when it is up
+            return (render_info(netinfo.summary(), cfg, now, __version__, drawn=set_times,
+                                    hotspot=hotspot),
                     schedule.other_screen("info"))
         key = (loc["name"], loc["lat"], loc["lon"], loc["provider"])
         error = None
@@ -306,8 +308,8 @@ class Station:
             else:
                 due = self.next_check is not None and now.timestamp() >= self.next_check.timestamp()
             self._jump_pending = False
-            if hard:
-                drawn = self._attempt(self.refresh, cfg, hotspot, True)
+            if hard:   # a press does what was pressed, hotspot or not: one flash
+                drawn = self._attempt(self.refresh, cfg, hotspot, False)
             elif not quiet and (due or ask):
                 skip = False
                 if due and not first and not ask:
@@ -331,7 +333,7 @@ class Station:
                 self._state_cleared = True
             due = now.timestamp() >= self.next_due
             if forced or (due and not quiet):
-                drawn = self._attempt(self.refresh, cfg, hotspot, forced)
+                drawn = self._attempt(self.refresh, cfg, hotspot, False)
             elif not quiet and self._look_for_forecast(cfg, now, hotspot):
                 drawn = True
             if due or forced:
