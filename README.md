@@ -79,10 +79,11 @@ Restarts, reboots and power cuts do not redraw a screen that is known and
 unchanged.
 
 **Interval mode.** At each interval the station builds the new picture and
-compares it with the one on the panel. If there is no visible change, nothing is
-drawn and the screen does not flash. A button press, "refresh now", a
-dashboard save, a change of rotation or saturation, and the first check after
-a restart always draw. Nothing is written to the SD card for this.
+compares it with the one on the panel. If there is no visible change,
+nothing is drawn and the screen does not flash. A button press, "refresh
+now", a dashboard save, a change of rotation or saturation, and the first
+check after a restart always draw. Nothing is written to the SD card for
+this.
 
 **The header.** There is no clock, in either mode: a clock on a screen that
 is not redrawn every minute is wrong most of the time. The left side of the
@@ -92,8 +93,9 @@ an earlier day adds the weekday: "Ingen anslutning · uppdaterad sön 12:07".
 In set-times mode the right side says "Kan ändras kl 04 · 09 · 12 · 14 ·
 22": the times the screen may change. It lists the times from the next one
 on, leaves out times inside quiet hours, and ends with "…" if the list is
-too long for the line. When space runs out the left note is shortened to
-"Uppdaterad 09:00" / "Ingen anslutning · 09:00".
+too long for the line. The left note is never shortened: if the list does
+not fit, it is trimmed to the next times, and if even that does not fit,
+only the next time is shown.
 
 **Buttons.** A button press redraws at once, one flash per press burst,
 because the person pressing asked for it and can look away. In set-times
