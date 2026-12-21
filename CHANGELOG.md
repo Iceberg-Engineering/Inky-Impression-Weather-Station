@@ -80,7 +80,7 @@ Impression.
   or to the error message.
 - **"Saved." is now a small message that floats** at the bottom, above the
   tab bar on a phone, and fades after a few seconds. It no longer pushes the
-  page down. Errors stay until you close them, and screen readers announce
+  page down. Errors stay until you close them or do something else, and screen readers announce
   both. Without JavaScript the message is a plain box at the top of the page
   and does not fade. Changing or removing a WiFi network now says "Saved."
   too.
