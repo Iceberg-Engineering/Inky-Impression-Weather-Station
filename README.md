@@ -81,22 +81,30 @@ unchanged.
 **The header.** There is no ticking clock. The left side says "Prognos från
 09:00", the time the data was really fetched, or "Ingen anslutning · prognos
 från 09:00" when the network is down. The right side says "Kan ändras kl 04
-· 09 · 12 · 14 · 22": the times the screen may change.
+· 09 · 12 · 14 · 22": the times the screen may change. It lists the times from the next one on,
+leaves out times inside quiet hours, and ends with "…" if the list is too
+long for the line.
 
-**Buttons.** A button press redraws at once, one flash per press burst. In
-set-times mode, saving in the dashboard redraws only if the location, layout
-or language changed. "Refresh the screen now" always redraws.
+**Buttons.** A button press redraws at once, one flash per press burst,
+because the person pressing asked for it and can look away. In set-times
+mode, saving in the dashboard redraws only if the location, layout,
+language, check times, quiet hours or screen rotation changed. "Refresh the screen now" always redraws.
 
 **Without WiFi.** The forecast stays, marked offline. The setup hotspot's
 screen appears only on a unit that has no forecast at all. A panel with no
 forecast looks for one every 5 minutes outside quiet hours.
 
-**Partial refresh.** At a daytime check, if only a small area changed, the
-station redraws just that area (at most two rectangles and a quarter of the
-panel). The first redraw of a day (04:00 in the example) is always full, as
-are a new place, layout, language or theme, and every seventh redraw in a
-row. It needs the `inky` driver version 2.7.1 or newer (`requirements.txt`
-pins `inky>=2.7.1,<3`); with an older driver, every redraw is full.
+**Partial refresh.** If a same-day check changes only a small area, the
+station can redraw just that area (at most two rectangles and a quarter of
+the panel). It is used only when nothing else on the screen moved. Because
+the "now" box and the hourly strip (overview) or today's tile (week) change
+between checks, in practice nearly every redraw is full. Everything else is
+full too: the first redraw of each day, every button press, the first after
+a restart, a change of rotation, saturation, place, layout, language or
+theme, the info and setup screens, and every 7th redraw after 6 partial
+ones. The header box is just the changed "Prognos från" time. Partial
+refresh needs the `inky` driver 2.7.1 or newer (`requirements.txt` pins
+`inky>=2.7.1,<3`); with an older driver every redraw is full.
 
 **Light theme.** In set-times mode `night_mode` "auto" always gives the
 light theme, since a screen drawn at 22:00 stays up for hours. "on" is
@@ -106,13 +114,13 @@ always dark.
 time to be set from the network, at most 10 minutes, before its first check.
 
 **State file.** `state/screen.json` records what the panel shows, so a
-restart does not redraw it. It is safe to delete: the next check redraws
-once.
+restart does not redraw it. It is safe to delete: the station redraws once
+when it next starts.
 
 **Accessibility.** Flashing light can be uncomfortable, or a risk, for people
-who are sensitive to it. A redraw flashes for about two minutes. Set times,
-the change rule and partial refresh keep full-screen flashing rare and the
-rest small. WCAG 2.3.1 asks for no more than 3 flashes per second. At the
+who are sensitive to it. A redraw flashes for about two minutes. Set times
+and the change rule keep redraws rare: about one a day, plus one per real
+forecast change. WCAG 2.3.1 asks for no more than 3 flashes per second. At the
 driver's normal speed (the one used) we measured about 1.5 per second from a
 video; the faster speeds go to about 3.2. This is a guide from a 30 fps
 phone video, not a clearance. The measurements and method are in
