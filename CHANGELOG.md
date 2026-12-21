@@ -71,3 +71,9 @@ Impression.
 - **Note for units still on the old branch** (from before 2.0.0):
   `deploy/update.sh` cannot switch them. They need a one-time manual switch;
   the commands are in the pull request for this change.
+
+### Fixed
+
+- **The dashboard no longer jumps to the bottom** after you remove, move or
+  show a location. The page stays where it was, and without JavaScript the
+  buttons return you to the locations list.

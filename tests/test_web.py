@@ -97,6 +97,24 @@ def test_add_show_reorder_delete_location(env):
     assert st.wake.is_set()
 
 
+def test_location_forms_send_you_back_to_where_they_were(env):
+    import re
+    st, nm, client = env
+    client.post("/locations/add", data={"name": "Sundsvall", "lat": "62.39", "lon": "17.31",
+                                        "provider": "smhi"}, headers=H)
+    html = client.get("/").get_data(as_text=True)
+    forms = re.findall(r'<form[^>]*action="/locations/\d+/(?:show|up|down|delete)".*?</form>',
+                       html, re.S)
+    assert len(forms) >= 6                    # the switcher, show, up, down, delete
+    for f in forms:
+        assert re.search(r'name="anchor" value="#(locations|screen)"', f), f
+    for action in ("show", "up", "delete"):   # the redirect lands on the card, also without JS
+        r = client.post("/locations/1/%s" % action, data={"anchor": "#locations"}, headers=H)
+        assert r.headers["Location"].endswith("/#locations")
+        client.post("/locations/add", data={"name": "Sundsvall", "lat": "62.39", "lon": "17.31",
+                                            "provider": "smhi"}, headers=H)
+
+
 def test_change_location_provider(env):
     st, nm, client = env
     client.post("/locations/0/provider", data={"provider": "smhi"}, headers=H)
