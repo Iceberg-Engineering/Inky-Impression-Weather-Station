@@ -181,9 +181,9 @@
       <noscript><button class="btn">{{ t.save }}</button></noscript>
     </form>
     <div class="show-slot">{% if loop.index0 == c.active_location %}<span class="tag">{{ t.showing }}</span>
-    {% else %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}"><button class="btn">{{ t.show }}</button></form>{% endif %}</div>
-    {% if not loop.first %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='up') }}"><button class="icon-btn" aria-label="{{ t.up }}: {{ loc.name }}">{{ icon('up') }}</button></form>{% else %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
-    {% if not loop.last %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='down') }}"><button class="icon-btn" aria-label="{{ t.down }}: {{ loc.name }}">{{ icon('down') }}</button></form>{% else %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
+    {% else %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}"><button class="btn" aria-label="{{ t.show }}: {{ loc.name }}">{{ t.show }}</button></form>{% endif %}</div>
+    {% if not loop.first %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='up') }}"><button class="icon-btn" aria-label="{{ t.up }}: {{ loc.name }}">{{ icon('up') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
+    {% if not loop.last %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='down') }}"><button class="icon-btn" aria-label="{{ t.down }}: {{ loc.name }}">{{ icon('down') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
     {% if c.locations|length > 1 %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='delete') }}" hx-confirm="{{ t.confirm_delete }} {{ loc.name }}"><button class="icon-btn" aria-label="{{ t.delete }}: {{ loc.name }}">{{ icon('trash') }}</button></form>{% endif %}
   </div>
   {% endfor %}
