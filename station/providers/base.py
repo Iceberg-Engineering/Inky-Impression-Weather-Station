@@ -44,7 +44,7 @@ def fetch_json(url, contact="", session=None):
         except (OSError, ValueError):
             cached = None
     if cached and cached.get("expires", 0) > time.time():
-        return cached["data"], False, _fetched(cached)
+        return cached["data"], False, _fetched(cached, path)
 
     if contact.strip().lower().endswith("example.com"):
         contact = ""  # MET Norway answers 403 to the placeholder address
@@ -61,7 +61,7 @@ def fetch_json(url, contact="", session=None):
     except (requests.RequestException, ValueError) as exc:
         if cached:
             log.warning("fetch failed (%s), using cached data", exc)
-            return cached["data"], True, _fetched(cached)
+            return cached["data"], True, _fetched(cached, path)
         raise ProviderError(str(exc)) from exc
 
     expires = time.time() + MIN_CACHE_SECONDS
@@ -81,12 +81,16 @@ def fetch_json(url, contact="", session=None):
     return data, False, datetime.fromtimestamp(now, timezone.utc)
 
 
-def _fetched(cached):
-    """When a cache entry was last confirmed; old entries (no stamp) count as fetched at
-    their expiry minus the minimum cache time, which is as close as they can tell."""
+def _fetched(cached, path):
+    """When a cache entry was last confirmed. Entries from before the stamp existed use the
+    file's modification time, the time it was written, and only if that fails the expiry
+    minus the minimum cache time."""
     stamp = cached.get("fetched")
     if not isinstance(stamp, (int, float)):
-        stamp = float(cached.get("expires", 0)) - MIN_CACHE_SECONDS
+        try:
+            stamp = os.path.getmtime(path)
+        except OSError:
+            stamp = float(cached.get("expires", 0)) - MIN_CACHE_SECONDS
     return datetime.fromtimestamp(max(stamp, 0), timezone.utc)
 
 
