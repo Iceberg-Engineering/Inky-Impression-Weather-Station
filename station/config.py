@@ -12,6 +12,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_PATH = os.environ.get("WEATHER_CONFIG", os.path.join(ROOT, "config.json"))
 STATE_DIR = os.environ.get("WEATHER_STATE", os.path.join(ROOT, "state"))
 
+MAX_REFRESH_TIMES = 12
+MIN_TIME_GAP = 5  # minutes between two refresh times
+
 PROVIDERS = ("yr", "smhi")
 LAYOUTS = ("overview", "week")
 NIGHT_MODES = ("auto", "on", "off")
@@ -29,6 +32,9 @@ DEFAULTS = {
     "language": "sv",
     "layout": "overview",
     "refresh_minutes": 15,
+    # local times ("HH:MM") to check for a redraw; when set, refresh_minutes is not used and
+    # the panel is only redrawn if the weather has noticeably changed. Empty = every N minutes.
+    "refresh_times": [],
     # auto = dark theme between sunset and sunrise at the active location
     "night_mode": "auto",
     # no screen refresh in this window (local time, "HH:MM"); empty = never pause
@@ -60,6 +66,38 @@ class ConfigError(ValueError):
     pass
 
 
+def parse_clock(value):
+    """"H:MM" or "HH:MM" -> minutes after midnight, or None if it is not a time of day."""
+    if not isinstance(value, str):
+        return None
+    parts = value.strip().split(":")
+    if len(parts) != 2 or not all(p.isdigit() and len(p) <= 2 for p in parts):
+        return None
+    h, m = int(parts[0]), int(parts[1])
+    return h * 60 + m if h < 24 and m < 60 and len(parts[1]) == 2 else None
+
+
+def clean_times(values):
+    """Normalise a list of "HH:MM" strings: zero-padded, sorted, no duplicates."""
+    if not isinstance(values, list):
+        raise ConfigError("refresh_times must be a list of HH:MM times")
+    minutes = set()
+    for v in values:
+        m = parse_clock(v)
+        if m is None:
+            raise ConfigError("refresh_times: '%s' is not a time (use HH:MM)" % str(v)[:20])
+        minutes.add(m)
+    if len(minutes) > MAX_REFRESH_TIMES:
+        raise ConfigError("refresh_times: at most %d times" % MAX_REFRESH_TIMES)
+    ordered = sorted(minutes)
+    gaps = [b - a for a, b in zip(ordered, ordered[1:])]
+    if len(ordered) > 1:
+        gaps.append(ordered[0] + 24 * 60 - ordered[-1])
+    if gaps and min(gaps) < MIN_TIME_GAP:
+        raise ConfigError("refresh_times: keep at least %d minutes between times" % MIN_TIME_GAP)
+    return ["%02d:%02d" % divmod(m, 60) for m in ordered]
+
+
 def validate(cfg):
     locs = cfg.get("locations")
     if not isinstance(locs, list) or not locs:
@@ -84,6 +122,7 @@ def validate(cfg):
             raise ConfigError("%s must be one of %s" % (key, ", ".join(allowed)))
     if not isinstance(cfg.get("refresh_minutes"), (int, float)) or cfg["refresh_minutes"] < 5:
         raise ConfigError("refresh_minutes must be at least 5")
+    cfg["refresh_times"] = clean_times(cfg.get("refresh_times", []))
     if cfg["display"].get("model", "auto") not in DISPLAY_MODELS:
         raise ConfigError("display.model must be one of %s" % ", ".join(DISPLAY_MODELS))
     if cfg["display"].get("rotate") not in (0, 90, 180, 270):
