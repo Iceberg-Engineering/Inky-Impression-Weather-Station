@@ -530,3 +530,63 @@ def test_a_storm_icon_clears_the_high_low_row():
     icon = _ink(img, 0, 100, y0 + 50, y0 + 139)
     hilo = _ink(img, 0, 289, y0 + 135, y0 + 165)
     assert hilo[2] - icon[3] >= 8
+
+
+def _band_images(first=None, second=None):
+    """Render a pair; the one not given is a plain forecast without wind or rain today."""
+    def plain(fc):
+        for p in fc.points:
+            p.wind_speed = None
+        for d in fc.days:
+            d.precip_mm = 0.0
+        return fc
+    return (render.render(first or plain(forecast()), LOC, NOW, TZ, layout="compare",
+                          second=(second or plain(forecast2()), LULEA)))
+
+
+def _row_extent(img, y0, colour):
+    """(min x, max x) of the pixels of `colour` on the bottom row of the band at `y0`."""
+    xs = [x for x in range(0, 289) for y in range(y0 + 170, y0 + 198)
+          if img.getpixel((x, y)) == colour]
+    return (min(xs), max(xs)) if xs else None
+
+
+BLACK, BLUE = (0, 0, 0), (0, 0, 255)
+
+
+@pytest.mark.parametrize("band", [0, 1])
+@pytest.mark.parametrize("wind", [3.0, 25.0])
+def test_rain_follows_the_wind_text_with_a_gap_in_both_bands(band, wind):
+    y0 = 72 + 204 * band
+    fc = _today(wind, 5.4) if band else _today_first(wind, 5.4)
+    img = _band_images(second=fc) if band else _band_images(first=fc)
+    wind_ink, rain_ink = _row_extent(img, y0, BLACK), _row_extent(img, y0, BLUE)
+    assert wind_ink and rain_ink
+    gap = rain_ink[0] - wind_ink[1]
+    # the gap is the same whatever the width of the wind text (a fixed x would not do that)
+    assert 10 <= gap <= 22, gap
+    assert rain_ink[1] <= 285
+
+
+def _today_first(wind, rain):
+    fc = forecast()
+    for p in fc.points:
+        p.wind_speed = wind
+    for d in fc.days:
+        d.precip_mm = rain
+    return fc
+
+
+@pytest.mark.parametrize("band", [0, 1])
+def test_a_band_without_a_today_entry_draws_wind_only(band, monkeypatch):
+    fc = _today_first(6.0, 5.4) if band == 0 else _today(6.0, 5.4)
+    fc.days = [d for d in fc.days if d.date != NOW.date()]
+    said = spoken(monkeypatch)
+    img = _band_images(first=fc) if band == 0 else _band_images(second=fc)
+    texts = [t for t, _ in said]
+    assert "6 m/s" in texts and "5.4 mm" not in texts
+    y0 = 72 + 204 * band
+    assert _row_extent(img, y0, BLUE) is None
+    # no high/low pair on its row either: no red or blue left of the divider on that row
+    assert not [1 for x in range(0, 289) for y in range(y0 + 138, y0 + 164)
+                if img.getpixel((x, y)) in ((255, 0, 0), BLUE)]

@@ -335,8 +335,7 @@ def _max_min(c, x, y, day, size):
     """Today's max and min (theme roles tmax and tmin) side by side from `x`."""
     a, b = _deg(day.tmax), _deg(day.tmin)
     c.text((x, y), a, size, role="tmax", bold=True, anchor="lm")
-    end = x + c.width(a, size, True) + 10
-    c.text((end, y), b, size, role="tmin", bold=True, anchor="lm")
+    c.text((x + c.width(a, size, True) + 10, y), b, size, role="tmin", bold=True, anchor="lm")
 
 
 def _cut_to_fit(c, value, size, room, bold=True):
