@@ -61,13 +61,15 @@ def test_a_time_outside_the_quiet_hours_is_required():
         config.validate(cfg(["12:00"], "09:00", "15:00"))          # a window inside the day
 
 
-def test_unknown_layout_falls_back_to_overview(tmp_path, caplog):
+def test_unknown_choices_fall_back_to_the_defaults_and_warn_once(tmp_path, caplog):
+    config._warned.clear()
     path = str(tmp_path / "c.json")
     with open(path, "w") as fh:
-        json.dump({"layout": "compare"}, fh)
+        json.dump({"layout": "compare", "night_mode": "dusk", "language": "fi"}, fh)
     with caplog.at_level("WARNING"):
-        cfg = config.load(path)
-    assert cfg["layout"] == "overview"
-    assert "unknown layout" in caplog.text
-    with pytest.raises(config.ConfigError):           # the others stay strict
-        config.validate(config._merge(config.DEFAULTS, {"night_mode": "sometimes"}))
+        for _ in range(3):                             # every request loads the file again
+            cfg = config.load(path)
+    assert (cfg["layout"], cfg["night_mode"], cfg["language"]) == ("overview", "auto", "sv")
+    assert caplog.text.count("unknown") == 3           # one line per setting, not per load
+    with pytest.raises(config.ConfigError):            # locations stay strict
+        config.validate(config._merge(config.DEFAULTS, {"locations": []}))

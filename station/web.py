@@ -3,6 +3,7 @@
 Running inside the station process means the dashboard can wake the display
 directly and reuse its forecast cache for the preview.
 """
+import hashlib
 import hmac
 import io
 import logging
@@ -63,7 +64,7 @@ TEXT = {
         "connect_now": "Anslut direkt", "add_network": "Lägg till nätverk",
         "switching": "Byter till %s. Om det misslyckas kommer installationsnätverket tillbaka om två minuter.",
         "system": "System", "hostname": "Värdnamn", "remote": "Fjärrhjälp (Tailscale)",
-        "not_connected": "inte ansluten", "version": "Version", "saved": "Sparat.", "close": "Stäng",
+        "not_connected": "inte ansluten", "version": "Version", "saved": "Sparat.", "close": "Stäng meddelandet",
         "setup_banner": "Stationen saknar WiFi. Välj ett nätverk nedan.",
         "confirm_delete": "Ta bort?",
         "now_showing": "Visas nu", "updated": "Uppdaterad %s", "not_drawn": "Inte uppritad än",
@@ -97,7 +98,7 @@ TEXT = {
         "connect_now": "Connect now", "add_network": "Add network",
         "switching": "Switching to %s. If that fails, the setup network comes back in two minutes.",
         "system": "System", "hostname": "Hostname", "remote": "Remote help (Tailscale)",
-        "not_connected": "not connected", "version": "Version", "saved": "Saved.", "close": "Close",
+        "not_connected": "not connected", "version": "Version", "saved": "Saved.", "close": "Close message",
         "setup_banner": "The station has no WiFi. Pick a network below.",
         "confirm_delete": "Delete?",
         "now_showing": "Showing now", "updated": "Updated %s", "not_drawn": "Not drawn yet",
@@ -273,6 +274,10 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
 
         def change(c):
             before.update(c["display"])
+            for key, allowed in (("layout", cfgmod.LAYOUTS), ("night_mode", cfgmod.NIGHT_MODES),
+                                 ("language", cfgmod.LANGUAGES)):
+                if f.get(key, c[key]) not in allowed:   # the file tolerates these; the form does not
+                    raise cfgmod.ConfigError("%s must be one of %s" % (key, ", ".join(allowed)))
             c["layout"] = f.get("layout", c["layout"])
             c["night_mode"] = f.get("night_mode", c["night_mode"])
             c["language"] = f.get("language", c["language"])
@@ -331,6 +336,8 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
             wifi.set_priority(request.form["name"], int(request.form.get("priority") or 0), run=wifi_run)
         except (wifi.WifiError, ValueError, KeyError) as exc:
             flash(str(exc), "error")
+        else:
+            flash(TEXT[cfg()["language"]]["saved"])
         return redirect(url_for("index") + "#wifi")
 
     @app.post("/wifi/delete")
@@ -339,7 +346,14 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
             wifi.remove(request.form["name"], run=wifi_run)
         except (wifi.WifiError, KeyError) as exc:
             flash(str(exc), "error")
+        else:
+            flash(TEXT[cfg()["language"]]["saved"])
         return redirect(url_for("index") + "#wifi")
+
+    def item_key(*parts):
+        """A short stable id for a list item, so focus can follow it (not its row)."""
+        return hashlib.sha1("|".join(str(p) for p in parts).encode()).hexdigest()[:8]
+    app.jinja_env.globals["item_key"] = item_key
 
     return app
 

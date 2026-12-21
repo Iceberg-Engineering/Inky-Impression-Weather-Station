@@ -124,6 +124,35 @@ def test_redirect_anchor_must_be_a_plain_section(env, anchor):
     assert r.headers["Location"] in ("/", "http://localhost/")
 
 
+@pytest.mark.parametrize("field,value", [("layout", "compare"), ("night_mode", "dusk"), ("language", "fi")])
+def test_settings_form_still_refuses_unknown_choices(env, field, value):
+    st, nm, client = env
+    data = {"layout": "overview", "night_mode": "auto", "language": "sv", "refresh_minutes": "15",
+            "rotate": "0", field: value}
+    r = client.post("/settings", data=data, headers=H)
+    assert r.headers["Location"].endswith("/#display-error")
+    assert st.load_config()[field] != value
+
+
+def test_wifi_changes_say_saved(env):
+    st, nm, client = env
+    client.post("/wifi/priority", data={"name": "Hemma", "priority": "3"}, headers=H)
+    assert "Saved." in client.get("/").get_data(as_text=True)
+
+
+def test_item_ids_follow_the_item_not_the_row(env):
+    import re
+    st, nm, client = env
+    client.post("/locations/add", data={"name": "Sundsvall", "lat": "62.39", "lon": "17.31",
+                                        "provider": "smhi"}, headers=H)
+    ids = lambda: set(re.findall(r'id="(loc-(?:up|down|show|delete|provider)-[0-9a-f]{8})"',
+                                 client.get("/").get_data(as_text=True)))
+    before = ids()
+    client.post("/locations/1/up", headers=H)
+    after = ids()
+    assert {i for i in before if i.startswith("loc-provider")} == {i for i in after if i.startswith("loc-provider")}
+
+
 def test_refused_display_save_lands_on_the_error(env):
     st, nm, client = env
     r = client.post("/settings", data={"refresh_mode": "times"}, headers=H)

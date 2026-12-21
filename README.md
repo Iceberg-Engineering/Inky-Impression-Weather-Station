@@ -221,11 +221,11 @@ measure your board first.
 | `locations` | List of `{"name", "lat", "lon", "provider"}`; provider is `yr` or `smhi` (SMHI covers the Nordic area only). A location can also set its own `timezone`. |
 | `active_location` | Index into `locations` of the one shown. |
 | `timezone` | IANA zone, e.g. `Europe/Stockholm`. |
-| `language` | `sv` or `en`. |
-| `layout` | `overview` or `week`. |
+| `language` | `sv` or `en`. Anything else falls back to `sv`. |
+| `layout` | `overview` or `week`. Anything else falls back to `overview`. |
 | `refresh_minutes` | Minutes between redraws, at least 5. Used only when `refresh_times` is empty. |
 | `refresh_times` | List of local `"HH:MM"` times to check for a redraw, e.g. `["04:00", "12:00", "22:00"]`. At most 12, at least 5 minutes apart, and at least one outside `quiet_hours`. Empty (default) means every `refresh_minutes`. See [Redraws and flashing](#redraws-and-flashing). |
-| `night_mode` | `auto` (dark between sunset and sunrise; the light theme when `refresh_times` is set), `on` or `off`. |
+| `night_mode` | `auto` (dark between sunset and sunrise; the light theme when `refresh_times` is set), `on` or `off`. Anything else falls back to `auto`. |
 | `quiet_hours` | `{"start": "23:00", "end": "06:00"}` pauses redraws overnight; empty strings disable it. |
 | `display` | `rotate` (0/90/180/270) and `saturation` (0–1). |
 | `buttons` | `pins`: BCM pins for A–D, default `[5, 6, 16, 24]`; `enabled`. |

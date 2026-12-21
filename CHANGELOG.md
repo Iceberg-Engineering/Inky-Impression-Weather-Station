@@ -81,9 +81,13 @@ Impression.
 - **"Saved." is now a small message that floats** at the bottom, above the
   tab bar on a phone, and fades after a few seconds. It no longer pushes the
   page down. Errors stay until you close them, and screen readers announce
-  both.
-- **An unknown layout in the settings no longer stops the station.** It
-  shows the overview instead (this makes going back to this version safe
-  after trying a newer one).
-- After removing or showing a location or a WiFi network, the keyboard focus
-  stays in that list.
+  both. Without JavaScript the message is a plain box at the top of the page
+  and does not fade. Changing or removing a WiFi network now says "Saved."
+  too.
+- **An unknown layout, night mode or language in the settings no longer
+  stops the station.** It uses the default instead (overview, auto, Swedish),
+  which makes going back to this version safe after trying a newer one.
+  Saving anything in the dashboard on the older version writes that default
+  back, so the newer choice is lost.
+- Keyboard focus follows the item you used, so pressing Enter on "Up" again
+  keeps moving the same place, and after a removal it stays in the list.
