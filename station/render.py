@@ -249,8 +249,8 @@ def layout_overview(c, forecast, location, now, tz, lang, night):
         c.text((24 + c.width(_deg(td.tmax), 30, True) + 10, y), _deg(td.tmin), 30,
                role="tmin", bold=True, anchor="lm")
     if cur.wind_speed is not None:
-        c.icon((190, y), "strong-wind", 28, "fg")
-        c.text((214, y), "%d m/s" % round(cur.wind_speed), 26, anchor="lm")
+        c.icon((192, y), "strong-wind", 32, "fg")
+        c.text((222, y), "%d m/s" % round(cur.wind_speed), 30, bold=True, anchor="lm")
     _sun_row(c, (12, 298), location, now, tz, lang)
     c.vline(345, 80, 320)
 
