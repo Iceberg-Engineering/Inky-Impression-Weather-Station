@@ -89,7 +89,7 @@
 <main class="stack">
 {% if info.hotspot %}<div class="banner">{{ t.setup_banner }}</div>{% endif %}
 {% for category, message in get_flashed_messages(with_categories=true) %}
-  <div class="toast {{ category }}" role="status">{{ message }}</div>
+  {% if category != 'display' %}<div class="toast {{ category }}" role="status">{{ message }}</div>{% endif %}
 {% endfor %}
 
 {%- set active = c.locations[c.active_location] %}
@@ -180,6 +180,9 @@
 
 <section id="display" class="card narrow">
   <h2>{{ t.display }}</h2>
+  {% for category, message in get_flashed_messages(with_categories=true, category_filter=['display']) %}
+  <div class="toast error" role="alert">{{ message }}</div>
+  {% endfor %}
   <form method="post" action="{{ url_for('settings') }}" style="display:flex;flex-direction:column;gap:16px">
     <input type="hidden" name="anchor" value="#display">
     <fieldset><legend>{{ t.layout }}</legend>
@@ -187,6 +190,7 @@
     </fieldset>
     <fieldset><legend>{{ t.night_mode }}</legend>
       <div class="seg">{% for m in ['auto','on','off'] %}<label><input type="radio" name="night_mode" value="{{ m }}" {{ 'checked' if c.night_mode == m }}>{{ 'Auto' if m == 'auto' else t[m] }}</label>{% endfor %}</div>
+      <p class="hint only-times">{{ t.night_hint }}</p>
     </fieldset>
     <fieldset class="refresh-mode"><legend>{{ t.redraw }}</legend>
       <div class="seg">
@@ -195,10 +199,12 @@
       </div>
       <label class="field only-interval">{{ t.refresh_minutes }}<input type="number" name="refresh_minutes" min="5" max="1440" value="{{ c.refresh_minutes }}"></label>
       <div class="only-times">
-        <div id="time-list" class="list">
-          {% for hhmm in (c.refresh_times or ['']) %}{% include 'time_row.html' %}{% endfor %}
+        <div id="time-list" class="list" data-remove="{{ t.remove_time }}" data-remove-empty="{{ t.remove_empty }}">
+          {% for hhmm in (c.refresh_times or ['']) %}{% set n = loop.index %}{% include 'time_row.html' %}{% endfor %}
         </div>
-        <div class="actions"><button type="button" class="btn" hx-get="{{ url_for('time_row') }}" hx-target="#time-list" hx-swap="beforeend">{{ t.add_time }}</button></div>
+        <div class="actions"><button type="button" id="add-time" class="btn" hx-get="{{ url_for('time_row') }}" hx-target="#time-list" hx-swap="beforeend"
+          hx-vals='js:{n: document.querySelectorAll("#time-list .time-row").length + 1}'
+          hx-on::after-swap="var r = document.querySelectorAll('#time-list .time-row input'); r[r.length - 1].focus()">{{ t.add_time }}</button></div>
         <p class="hint">{{ t.times_hint }}</p>
       </div>
     </fieldset>
@@ -289,5 +295,38 @@
 <nav class="tabs-bottom" aria-label="{{ t.sections }}">
   {% for id, label, ic in tabs %}<a href="#{{ id }}" data-tab="{{ id }}" hx-boost="false" aria-current="{{ 'true' if loop.first else 'false' }}">{{ icon(ic, 22) }}{{ label }}</a>{% endfor %}
 </nav>
+<script>
+  // "every few minutes" or "at set times": only the visible group is sent, so a hidden
+  // field can neither block the save nor change a setting
+  (function () {
+    function sync() {
+      var form = document.querySelector("form:has(input[name=refresh_mode])");
+      if (!form) return;
+      var times = form.querySelector("input[name=refresh_mode][value=times]").checked;
+      form.querySelectorAll(".only-interval input").forEach(function (i) { i.disabled = times; });
+      form.querySelectorAll(".only-times input").forEach(function (i) { i.disabled = !times; });
+      var first = form.querySelector("#time-list .time-row input");
+      if (first) first.required = times;
+      var list = form.querySelector("#time-list");
+      list.querySelectorAll(".time-row").forEach(function (row) {
+        var v = row.querySelector("input").value;
+        row.querySelector(".remove-time").setAttribute("aria-label",
+          v ? list.dataset.remove.replace("%s", v) : list.dataset.removeEmpty);
+      });
+    }
+    document.addEventListener("change", sync);
+    document.addEventListener("input", sync);
+    document.addEventListener("htmx:afterSettle", sync);
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest(".remove-time");
+      if (!b) return;
+      var row = b.closest(".time-row"), next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      (next ? next.querySelector("input") : document.getElementById("add-time")).focus();
+      sync();
+    });
+    document.addEventListener("DOMContentLoaded", sync);
+  })();
+</script>
 </body>
 </html>
