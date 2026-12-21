@@ -30,7 +30,8 @@ def _cache_path(url):
 def fetch_json(url, contact="", session=None):
     """GET `url` as JSON, honouring the server's Expires header.
 
-    Returns (data, stale). A fresh cache entry is used without touching the
+    Returns (data, stale, fetched): `fetched` is when the server last confirmed the data
+    (a UTC datetime), also for a cached copy. A fresh cache entry is used without touching the
     network; a failed request falls back to the last good copy with stale=True,
     so a WiFi hiccup shows old data instead of an error screen.
     """
@@ -43,7 +44,7 @@ def fetch_json(url, contact="", session=None):
         except (OSError, ValueError):
             cached = None
     if cached and cached.get("expires", 0) > time.time():
-        return cached["data"], False
+        return cached["data"], False, _fetched(cached)
 
     if contact.strip().lower().endswith("example.com"):
         contact = ""  # MET Norway answers 403 to the placeholder address
@@ -60,7 +61,7 @@ def fetch_json(url, contact="", session=None):
     except (requests.RequestException, ValueError) as exc:
         if cached:
             log.warning("fetch failed (%s), using cached data", exc)
-            return cached["data"], True
+            return cached["data"], True, _fetched(cached)
         raise ProviderError(str(exc)) from exc
 
     expires = time.time() + MIN_CACHE_SECONDS
@@ -69,13 +70,24 @@ def fetch_json(url, contact="", session=None):
             expires = max(expires, parsedate_to_datetime(resp.headers["Expires"]).timestamp())
         except (TypeError, ValueError):
             pass
+    now = time.time()
+    last_modified = resp.headers.get("Last-Modified") or (cached or {}).get("last_modified")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump({"expires": expires, "last_modified": resp.headers.get("Last-Modified"),
+        json.dump({"expires": expires, "last_modified": last_modified, "fetched": now,
                    "data": data}, fh)
     os.replace(tmp, path)
-    return data, False
+    return data, False, datetime.fromtimestamp(now, timezone.utc)
+
+
+def _fetched(cached):
+    """When a cache entry was last confirmed; old entries (no stamp) count as fetched at
+    their expiry minus the minimum cache time, which is as close as they can tell."""
+    stamp = cached.get("fetched")
+    if not isinstance(stamp, (int, float)):
+        stamp = float(cached.get("expires", 0)) - MIN_CACHE_SECONDS
+    return datetime.fromtimestamp(max(stamp, 0), timezone.utc)
 
 
 def base_symbol(symbol):
@@ -111,10 +123,10 @@ def build_days(points, tz, count=8):
     return days[:count]
 
 
-def make_forecast(location, provider, points, stale, tz):
+def make_forecast(location, provider, points, stale, tz, fetched=None):
     points = sorted(points, key=lambda p: p.time)
     return Forecast(location=location["name"], provider=provider,
-                    fetched=datetime.now(timezone.utc), points=points,
+                    fetched=fetched or datetime.now(timezone.utc), points=points,
                     days=build_days(points, tz), stale=stale)
 
 
