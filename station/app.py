@@ -219,7 +219,9 @@ class Station:
             return self._forecast_for(other, other_tz, cfg)[0]
         except Exception:
             log.exception("forecast failed for %s", other.get("name"))
-            return None
+            cached = self.forecasts.get((other["name"], other["lat"], other["lon"],
+                                         other["provider"]))
+            return dataclasses.replace(cached, stale=True) if cached is not None else None
 
     def _forecast_for(self, loc, tz, cfg):
         """(forecast or None, error text or None) for one place: a fresh one, else the last

@@ -241,7 +241,7 @@
     <div class="place">{{ active.name }}{% if second %} {{ t['and'] }} {{ second.name }}{% endif %}</div>
     <div class="chips">
       <span class="chip ok">{{ t.updated % last_refresh if last_refresh else t.not_drawn }}</span>
-      <span class="chip">{{ active.provider|upper }}</span>
+      <span class="chip">{{ sources }}</span>
       <span class="chip">{{ t.night if night else t.day }}</span>
       <span class="chip">{{ t[drawn_layout] }}</span>
     </div>

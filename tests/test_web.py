@@ -433,5 +433,7 @@ def test_dashboard_offers_compare_and_explains_one_place(env):
         {"name": "Luleå", "lat": 65.58, "lon": 22.15, "provider": "yr"}))
     page = client.get("/").get_data(as_text=True)
     assert hint not in page and 'class="chip">Jämför' in page
-    assert "Stockholm och Luleå" in page
+    assert "Stockholm och Luleå" in page and ">YR<" in page
+    st.update_config(lambda c: c["locations"][1].update(provider="smhi"))
+    assert ">YR · SMHI<" in client.get("/").get_data(as_text=True)
     assert client.get("/preview.png").status_code == 200       # the two-place frame draws

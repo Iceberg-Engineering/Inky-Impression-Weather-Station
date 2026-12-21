@@ -443,3 +443,24 @@ def test_the_reason_names_the_second_place():
     new = copy.deepcopy(forecast())
     day_of(new, 3).tmax += 4
     assert not schedule.noticeable_change(two_summary(), two_summary(a=new)).startswith("Luleå")
+
+
+def test_a_crash_in_the_second_fetch_uses_the_cached_forecast_as_stale(pair, monkeypatch):
+    build, path, fcs, fails, calls = pair
+    st = build()
+    st.compose(st.load_config(), now_at(15, 50))            # caches both places
+
+    def get(loc, tz, contact=""):
+        if loc["name"] == "Luleå":
+            raise KeyError("properties")
+        return fcs[loc["name"]]
+    monkeypatch.setattr(appmod, "get_forecast", get)
+    _, summary = st.compose(st.load_config(), now_at(15, 55))
+    assert summary["days2"] and summary["warn"] == "stale"
+
+
+def test_a_cut_name_has_no_space_before_the_ellipsis():
+    c = render.Canvas("day")
+    for n in range(10, 40):
+        text = render._cut_to_fit(c, "Sommarstugan Gotland norra delen"[:n], 26, 150)
+        assert not text.endswith(" …")
