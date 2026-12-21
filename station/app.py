@@ -119,8 +119,8 @@ class Station:
         # "check" (a dashboard save) only asks the station to look at the screen
         real = [a for a in actions if a != "check"]
         self.check_only = not real
-        if real:
-            self.showing_info = real[-1] == "info"
+        # a press of "info" shows it, any other press or a dashboard save ends it
+        self.showing_info = bool(real) and real[-1] == "info"
         moves = [a for a in real if a in ("next_location", "previous_location", "next_layout")]
         if not moves:
             return cfg
@@ -388,6 +388,8 @@ class Station:
             if hard:
                 drawn = self._attempt(self.refresh, cfg, hotspot, False)
             elif ask or (due and not quiet):
+                if due:
+                    self.showing_info = False   # the info screen is temporary
                 # a dashboard save or a scheduled redraw: skipped if nothing visible changed
                 # (a save in quiet hours still shows a new place or layout, as it always has)
                 drawn = self._attempt(self.refresh_if_changed, cfg, hotspot)

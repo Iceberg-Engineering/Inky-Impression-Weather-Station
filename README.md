@@ -100,8 +100,10 @@ only the next time is shown.
 because the person pressing asked for it and can look away. Saving in the
 dashboard redraws only if the screen would look different: a new location,
 layout, language, check times or rotation. Saving something the screen
-does not show, such as WiFi or the contact, leaves it alone. "Refresh the
-screen now" always redraws.
+does not show, such as the contact, leaves it alone. In set-times mode a
+change saved during quiet hours shows at the first check after them. A
+save, or in interval mode the next interval, also ends the info screen.
+"Refresh the screen now" always redraws.
 
 **Without WiFi.** The forecast stays, marked offline. The setup hotspot's
 screen appears only on a unit that has no forecast at all. A panel with no
