@@ -117,10 +117,12 @@ def check_note(check_times, next_check, lang, count=None):
     names = [_hour_label(t) for t in (check_times or [])]
     if not names:
         names = [_hour_label(next_check)]
-    elif count is not None:
+    elif count is not None and count < len(names):
+        # start at the next check and wrap into tomorrow, so only past times never show
         first = next((i for i, t in enumerate(check_times)
                       if (t.hour, t.minute) >= (next_check.hour, next_check.minute)), 0)
-        names = names[first:first + count] or names[:count]
+        names = (names[first:] + names[:first])[:count]
+        return "%s %s …" % (s["may_change"], " · ".join(names))
     return "%s %s" % (s["may_change"], " · ".join(names))
 
 
@@ -332,7 +334,7 @@ def render(forecast, location, now, tz, lang="sv", layout="overview", night=Fals
     return c.img
 
 
-def render_info(info, cfg, now, version, drawn=False):
+def render_info(info, cfg, now, version, drawn=False, hotspot=None):
     """Addresses and status, for helping someone over the phone."""
     s = strings(cfg["language"])
     c = Canvas("day")
@@ -352,11 +354,21 @@ def render_info(info, cfg, now, version, drawn=False):
         ("Host", info.get("hostname", "")),
         ("Version", version),
     ]
-    y = 110
+    step, y = 52, 110
+    if hotspot:
+        # the setup network's details too, closer together to make room (the host name is
+        # in the dashboard address anyway)
+        rows = rows[:4] + [
+            (s["hotspot"], hotspot.get("ssid", "")),
+            (s["password"], hotspot.get("password", "")),
+            (s["address"], hotspot.get("url") or "http://10.42.0.1:8080"),
+            ("Version", version),
+        ]
+        step, y = 44, 100
     for label, value in rows:
         c.text((24, y), label, 26, anchor="lm")
         c.text((230, y), value, 28, bold=True, anchor="lm")
-        y += 52
+        y += step
     c.hline(424, width=1)
     c.text((WIDTH // 2, 452), s["buttons_help"], 22, anchor="mm")
     return c.img
