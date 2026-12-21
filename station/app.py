@@ -334,8 +334,9 @@ class Station:
         """One pass of the loop: decide whether to draw, and when to look next.
 
         `forced` means something woke the loop (a button, the dashboard). A button or
-        "refresh now" draws at once; a dashboard save in set-times mode only looks at
-        the screen, and draws if the place, layout, language or the listed times changed."""
+        "refresh now" draws at once; a dashboard save only looks at the screen, and draws
+        if the picture would change (in set-times mode: if the place, layout, language or
+        the listed times changed)."""
         quiet = in_quiet_hours(cfg, now)
         times = schedule.parse_times(cfg["refresh_times"])
         hard = forced and not self.check_only
@@ -384,9 +385,11 @@ class Station:
                 schedule.forget_state(self.state_dir)   # left over from set-times mode
                 self._state_cleared = True
             due = now.timestamp() >= self.next_due
-            if forced:
+            if hard:
                 drawn = self._attempt(self.refresh, cfg, hotspot, False)
-            elif due and not quiet:   # a scheduled redraw: skipped if nothing changed
+            elif ask or (due and not quiet):
+                # a dashboard save or a scheduled redraw: skipped if nothing visible changed
+                # (a save in quiet hours still shows a new place or layout, as it always has)
                 drawn = self._attempt(self.refresh_if_changed, cfg, hotspot)
             elif not quiet and self._look_for_forecast(cfg, now, hotspot):
                 drawn = True

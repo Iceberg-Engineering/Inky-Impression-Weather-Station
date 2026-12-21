@@ -757,6 +757,26 @@ def test_interval_forced_press_draws_an_unchanged_frame(interval):
     assert len(st.display.frames) == 2
 
 
+def test_interval_dashboard_save_draws_only_a_changed_picture(interval):
+    make, path, tmp, box, calls = interval
+    st = make()
+    assert step(st, now_at(10, 1))
+    cfg = config.load(path)
+    cfg["quiet_hours"] = {"start": "23:00", "end": "03:00"}   # nothing on screen changes
+    config.save(cfg, path)
+    st.press("check")
+    assert not step(st, now_at(10, 2), forced=True)
+    assert len(st.display.frames) == 1
+    cfg["layout"] = "week"                                     # a different picture
+    config.save(cfg, path)
+    st.press("check")
+    assert step(st, now_at(10, 3), forced=True)
+    assert len(st.display.frames) == 2
+    st.press("refresh")                                        # "refresh now" always draws
+    assert step(st, now_at(10, 4), forced=True)
+    assert len(st.display.frames) == 3
+
+
 def test_interval_first_tick_after_a_restart_draws(interval):
     make, path, tmp, box, calls = interval
     assert step(make(), now_at(10, 1))
