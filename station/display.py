@@ -80,8 +80,8 @@ def changed_regions(old, new):
     """Rectangles (x, y, w, h) that need redrawing to turn frame `old` into `new`, in the
     frames' own pixels; [] if they are identical; None if a full redraw is the better choice.
 
-    At most two rectangles: the header strip (full width, at most 80 px) and/or one or two
-    cell areas of at most 400x240 px, all together at most a quarter of the panel."""
+    At most two rectangles: one around the changed header pixels (within the top 80 px) and/or
+    one or two cell areas of at most 400x240 px, all together at most a quarter of the panel."""
     if old is None or new is None or old.size != new.size:
         return None
     w, h = new.size
@@ -91,7 +91,9 @@ def changed_regions(old, new):
     rects = []
     head = mask.crop((0, 0, w, HEADER_H)).getbbox()
     if head:
-        rects.append((0, 0, w, min(HEADER_MAX, head[3] + PAD)))
+        x0, x1 = _snap(head[0], head[2], w)    # only the changed text, not the whole strip
+        y0, y1 = max(0, head[1] - PAD), min(HEADER_MAX, head[3] + PAD)
+        rects.append((x0, y0, x1 - x0, y1 - y0))
     body = None
     for axis in ("x", "y"):                 # side by side, else stacked
         body = _body_rects(mask, new.size, axis)
@@ -109,7 +111,8 @@ def changed_regions(old, new):
 def map_rect(rect, size, rotate):
     """Move a rectangle from the image to the frame the driver gets, which is the image
     rotated counter-clockwise by `rotate` degrees (PIL's rotate with expand). The driver's
-    set_region takes coordinates in that frame and applies its own flips and rotation itself."""
+    set_region takes coordinates in that frame and applies its own flips and rotation itself.
+    (The frame is resized for 90/270, so those currently always go full; see InkyDisplay.)"""
     x, y, w, h = rect
     iw, ih = size
     if rotate == 0:

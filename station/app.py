@@ -77,6 +77,7 @@ class Station:
         self.fetch_delay = fetch_delay_for(unit_seed())
         self.check_only = False         # the pending wake-up is a "look", not a forced draw
         self.last_frame = None          # the last image sent to the panel
+        self.last_mode = None           # (rotate, saturation) it was sent with
         self.partials = 0               # partial refreshes since the last full one
         self._looked = -LOOK_EVERY      # when the panel last looked for a forecast to show
         self._offset = None             # wall clock minus monotonic clock, to spot a clock being set
@@ -203,6 +204,7 @@ class Station:
         self.partials = self.partials + 1 if mode == "partial" else 0
         self.last_refresh = time.time()
         self.last_frame = img
+        self.last_mode = (cfg["display"]["rotate"], cfg["display"]["saturation"])
         self.shown = summary
         self._looked = time.monotonic()   # a fresh picture (e.g. setup steps asked for by a button) stays a while
         # Remember what the panel shows, so a restart does not redraw an unchanged screen.
@@ -249,6 +251,7 @@ class Station:
                 or summary.get("screen") != "forecast" or "days" not in summary
                 or old.get("date") != summary.get("date") or old.get("id") != summary.get("id")
                 or shown.size != img.size
+                or self.last_mode != (cfg["display"]["rotate"], cfg["display"]["saturation"])
                 or shown.getpixel((img.width - 1, img.height - 1))
                 != img.getpixel((img.width - 1, img.height - 1))):   # the corner is background: the theme
             return None

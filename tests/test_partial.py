@@ -43,14 +43,16 @@ def test_a_changed_colour_counts_even_when_it_is_dark_on_dark():
     assert changed_regions(old, new)
 
 
-def test_header_change_is_a_full_width_strip():
+def test_header_change_is_only_the_changed_text_not_the_whole_strip():
     regs = changed_regions(frame(), frame((600, 50, 780, 62)))
-    assert regs == [(0, 0, W, 67)]
+    assert regs == [(596, 46, 192, 21)]
+    x, y, w, h = regs[0]
+    assert x % 4 == 0 and (x + w) % 4 == 0 and y + h <= display.HEADER_MAX
 
 
 def test_header_and_one_cell_are_two_rectangles():
     regs = changed_regions(frame(), frame((600, 50, 780, 62), (300, 400, 340, 430)))
-    assert len(regs) == 2 and regs[0][:3] == (0, 0, W)
+    assert len(regs) == 2 and regs[0][1] + regs[0][3] <= display.HEADER_MAX
     assert regs[1][1] >= 380
 
 
@@ -76,8 +78,8 @@ def test_too_big_an_area_means_a_full_redraw():
 
 
 def test_the_total_area_is_capped_at_a_quarter_of_the_panel():
-    # header strip (800x66 = 52800) plus a 400x120 cell (48000+) is over 96000
-    new = frame((600, 50, 780, 62), (100, 200, 490, 300))
+    # a wide header change (~770x58) plus a 400x138 cell is over 96000
+    new = frame((20, 10, 780, 60), (100, 200, 490, 330))
     assert changed_regions(frame(), new) is None
     assert changed_regions(frame(), frame((100, 200, 300, 300)))      # the cell alone is fine
 
@@ -313,3 +315,57 @@ def test_a_partial_that_the_driver_gave_up_on_counts_as_full(pst):
     bump(box)
     st.check(st.load_config(), now_at(15, 51))
     assert st.partials == 0
+
+
+def test_a_changed_rotation_or_saturation_means_a_full_redraw(pst):
+    build, path, box = pst
+    for key, value in (("rotate", 180), ("saturation", 0.8)):
+        st = build()
+        step(st, now_at(15, 50))
+        bump(box)
+        cfg = config.load(path)
+        cfg["display"][key] = value
+        config.save(cfg, path)
+        assert st.check(st.load_config(), now_at(15, 56))
+        assert st.display.modes[-1] == "full", key
+        cfg["display"][key] = config.DEFAULTS["display"][key]
+        config.save(cfg, path)
+
+
+# --- real frames: what the renderer and the rules really do ----------------------------
+def real_station(pst, layout):
+    build, path, box = pst
+    cfg = config.load(path)
+    cfg["layout"] = layout
+    config.save(cfg, path)
+    return build(), box
+
+
+def later_fetch(box, hours):
+    fc = copy.deepcopy(box["fc"])
+    fc.fetched = fc.fetched + timedelta(hours=hours)
+    box["fc"] = fc
+
+
+@pytest.mark.parametrize("layout", ["overview", "week"])
+def test_one_day_cell_over_a_two_hour_gap_is_a_small_header_box_plus_one_cell(pst, layout):
+    st, box = real_station(pst, layout)
+    step(st, now_at(12, 5))
+    bump(box)
+    later_fetch(box, 2)
+    assert st.check(st.load_config(), now_at(14, 5))
+    regs = st.display.regions[-1]
+    assert st.display.modes[-1] == "partial" and len(regs) == 2
+    head, cell = regs
+    assert head[1] + head[3] <= display.HEADER_MAX and head[2] * head[3] < 8000   # the forecast time only
+    assert cell[1] >= display.HEADER_H - display.PAD and cell[2] * cell[3] < 8000
+
+
+@pytest.mark.parametrize("layout", ["overview", "week"])
+def test_a_morning_to_afternoon_or_evening_jump_changes_too_much_for_a_partial(pst, layout):
+    st, box = real_station(pst, layout)
+    step(st, now_at(14, 5))
+    bump(box)
+    later_fetch(box, 8)
+    assert st.check(st.load_config(), now_at(22, 5))
+    assert st.display.modes[-1] == "full"
