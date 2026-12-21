@@ -58,9 +58,8 @@ Impression.
   both modes: a new place, layout, language, check times or rotation.
   Saving something the screen doesn't show, such as the contact, leaves it
   alone. In set-times mode a change saved during quiet hours shows at the
-  first check after them. A save also ends the info screen, and in the
-  every-N-minutes mode so does the next interval. "Refresh the screen now"
-  always redraws.
+  first check after them. A save ends the info screen, and so does the
+  next interval or check. "Refresh the screen now" always redraws.
 - **Partial refresh where possible** (rarely, in practice: most redraws are
   still full). Needs `inky>=2.7.1`.
 - **Light theme** for "auto" night mode in set-times mode.
