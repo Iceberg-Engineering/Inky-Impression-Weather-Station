@@ -101,7 +101,9 @@ def test_a_band_without_a_forecast_says_so_and_the_other_still_draws(monkeypatch
     texts = [t for t, _ in said]
     assert texts.count("Ingen prognos") == 1
     assert "tis" in texts                      # the other band's day columns
-    assert [t for t in texts if t.startswith("Ingen anslutning")]   # the header says so too
+    # an empty band is not a stale forecast: the header keeps the plain wording
+    assert [t for t in texts if t.startswith("Uppdaterad")]
+    assert not [t for t in texts if t.startswith("Ingen anslutning")]
     assert img.size == (800, 480)
 
 
@@ -377,3 +379,67 @@ def test_a_and_b_move_the_pair_along_the_list(pair, n):
     assert pair_now() == [names[-1], names[0]]               # wraps round
     press(st, "next_location", "next_location")
     assert pair_now() == [names[1], names[2 % n]]
+
+
+# --- review fixes ---------------------------------------------------------------
+def test_a_long_name_is_cut_before_the_divider():
+    c = render.Canvas("day")
+    name = "Sommarstugan på Gotland, norra"          # 30 characters
+    assert len(name) >= 25
+    for long_name in (name, "Kristinehamns centrum"):
+        text, size = render._fit_band_name(c, long_name, 250)
+        assert size == 26 and text.endswith("…") and c.width(text, size, True) <= 250
+    assert render._fit_band_name(c, "Stockholm", 250) == ("Stockholm", 32)
+    # drawn: nothing between the name's room and the divider, in the name row
+    loc = dict(LOC, name=name)
+    img = render.render(forecast(), loc, NOW, TZ, layout="compare", second=(forecast2(), LULEA))
+    bg = img.getpixel((0, 0))
+    for y in range(80, 124):
+        for x in range(266, 290):
+            assert img.getpixel((x, y)) == bg, (x, y)
+
+
+def test_c_with_one_place_never_stores_compare(pair):
+    build, path, fcs, fails, calls = pair
+    cfg = config.load(path)
+    cfg["locations"] = [dict(LOC)]
+    cfg["active_location"] = 0
+    cfg["layout"] = "overview"
+    config.save(cfg, path)
+    st = build()
+    seen = [press(st, "next_layout")["layout"] for _ in range(4)]
+    assert seen == ["week", "overview", "week", "overview"]
+    cfg = config.load(path)
+    cfg["layout"] = "compare"              # chosen on the dashboard, drawn as the overview
+    config.save(cfg, path)
+    assert press(st, "next_layout")["layout"] == "week"
+
+
+def test_a_crash_in_the_second_fetch_leaves_the_first_band(pair, monkeypatch):
+    build, path, fcs, fails, calls = pair
+
+    def get(loc, tz, contact=""):
+        if loc["name"] == "Luleå":
+            raise KeyError("properties")
+        return fcs[loc["name"]]
+    monkeypatch.setattr(appmod, "get_forecast", get)
+    st = build()
+    _, summary = st.compose(st.load_config(), now_at(15, 50))
+    assert summary["days"] and summary["days2"] == {} and summary["warn"] == ""
+
+
+def test_a_band_that_goes_empty_is_no_change():
+    old, new = two_summary(), schedule.summarize(forecast(), LOC, NOW, TZ, "sv", "compare",
+                                                 second=(None, LULEA))
+    assert new["days2"] == {}
+    assert schedule.noticeable_change(old, new) is None
+
+
+def test_the_reason_names_the_second_place():
+    new = copy.deepcopy(forecast2())
+    day_of(new, 3).tmin -= 4
+    reason = schedule.noticeable_change(two_summary(), two_summary(b=new))
+    assert reason.startswith("Luleå: ") and "temperature" in reason
+    new = copy.deepcopy(forecast())
+    day_of(new, 3).tmax += 4
+    assert not schedule.noticeable_change(two_summary(), two_summary(a=new)).startswith("Luleå")

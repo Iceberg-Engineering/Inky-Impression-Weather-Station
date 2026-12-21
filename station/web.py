@@ -55,7 +55,7 @@ TEXT = {
         "add": "Lägg till", "name": "Namn", "lat": "Latitud", "lon": "Longitud",
         "provider": "Källa", "manual": "Lägg till med koordinater", "no_results": "Hittade inget.",
         "display": "Visning", "layout": "Vy", "overview": "Översikt", "week": "Vecka", "compare": "Jämför",
-        "compare_hint": "Lägg till en plats till för att jämföra.",
+        "compare_hint": "Jämför visar två platser. Med en plats visas Översikt. Lägg till en plats till för att jämföra.",
         "night_mode": "Nattläge", "auto": "Automatiskt vid solnedgång", "on": "Alltid", "off": "Aldrig",
         "language": "Språk", "refresh_minutes": "Uppdatera var (minuter)",
         "quiet": "Ingen uppdatering mellan", "and": "och", "rotate": "Rotera skärmen",
@@ -90,7 +90,7 @@ TEXT = {
         "add": "Add", "name": "Name", "lat": "Latitude", "lon": "Longitude",
         "provider": "Source", "manual": "Add by coordinates", "no_results": "Nothing found.",
         "display": "Display", "layout": "Layout", "overview": "Overview", "week": "Week", "compare": "Compare",
-        "compare_hint": "Add one more location to compare.",
+        "compare_hint": "Compare shows two places. With one place you see the overview. Add one more place to compare.",
         "night_mode": "Night mode", "auto": "Automatic at sunset", "on": "Always", "off": "Never",
         "language": "Language", "refresh_minutes": "Refresh every (minutes)",
         "quiet": "No refresh between", "and": "and", "rotate": "Rotate screen",
@@ -184,7 +184,7 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         saved_ssids = {n["ssid"] for n in saved}
         info = netinfo.summary()
         signal = next((v["signal"] for v in visible if v["ssid"] == info["ssid"]), None)
-        from .app import use_night_theme  # app imports this module when it starts
+        from .app import effective_layout, second_location, use_night_theme  # app imports this module when it starts
         loc = cfgmod.active_location(c)
         tz = ZoneInfo(loc.get("timezone") or c["timezone"])
         now = datetime.now(tz)
@@ -195,6 +195,8 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
                                visible=[v for v in visible if v["ssid"] not in saved_ssids],
                                info=info, signal=signal, version=__version__,
                                night=use_night_theme(c, loc, now),
+                               drawn_layout=effective_layout(c),
+                               second=second_location(c) if effective_layout(c) == "compare" else None,
                                last_refresh=datetime.fromtimestamp(last, tz).strftime("%H:%M") if last else None,
                                events=list(EVENTS)[:15], stamp=int(last or 0),
                                providers=cfgmod.PROVIDERS, layouts=cfgmod.LAYOUTS, is_preview=is_preview)

@@ -332,15 +332,33 @@ def compare_days(forecast, today):
 
 
 def _max_min(c, x, y, day, size):
-    """Today's max (red) and min (blue) side by side from `x`."""
+    """Today's max and min (theme roles tmax and tmin) side by side from `x`."""
     a, b = _deg(day.tmax), _deg(day.tmin)
     c.text((x, y), a, size, role="tmax", bold=True, anchor="lm")
     c.text((x + c.width(a, size, True) + 10, y), b, size, role="tmin", bold=True, anchor="lm")
 
 
+def _cut_to_fit(c, value, size, room, bold=True):
+    """`value` cut with "…" so that it is at most `room` px wide at `size`."""
+    if c.width(value, size, bold) <= room:
+        return value
+    while value and c.width(value + "…", size, bold) > room:
+        value = value[:-1]
+    return value + "…"
+
+
+def _fit_band_name(c, name, room):
+    """(text, size) for a compare band's place name: the largest size from 32 px down to
+    26 px that fits, and at 26 px cut with "…" (a long name must not run into the day
+    columns)."""
+    size = _fit_name(c, name, room, 32)
+    return _cut_to_fit(c, name, size, room), size
+
+
 def layout_compare(c, bands, now, tz, lang, night):
     """Two places, one band each, top and bottom. `bands` is [(forecast, location), ...];
-    a forecast that is None (or empty) draws "No forecast" in its band."""
+    a forecast that is None (or empty) draws "No forecast" in its band. Both bands take
+    "today" from `now`, which is the first place's clock."""
     today = now.date()
     band_h = (HEIGHT - BAND_TOP) / 2
     col = (WIDTH - 16 - 300) / 5
@@ -350,8 +368,8 @@ def layout_compare(c, bands, now, tz, lang, night):
             c.hline(int(y0), 16, WIDTH - 16, width=2)
         usable = _usable(forecast)
         # an old forecast, or none, is marked by the colour of the name
-        size = _fit_name(c, location["name"], 250, 32)
-        c.text((16, y0 + 30), location["name"], size, role="fg" if usable and not forecast.stale
+        name, size = _fit_band_name(c, location["name"], 250)
+        c.text((16, y0 + 30), name, size, role="fg" if usable and not forecast.stale
                else "warn", bold=True, anchor="lm")
         if not usable:
             c.icon((62, y0 + 112), "cloud-refresh", 70, "fg")
@@ -377,12 +395,12 @@ def layout_compare(c, bands, now, tz, lang, night):
 
 def compare_header_forecast(bands):
     """What the shared header line says: the older of the two fetch times, and "offline" if
-    either forecast is old or missing. None when neither band has a forecast."""
+    a forecast that is shown is old. None when neither band has a forecast."""
     live = [f for f, _ in bands if _usable(f)]
     if not live:
         return None
     oldest = min(live, key=lambda f: f.fetched)
-    stale = any(f.stale for f in live) or len(live) < len(bands)
+    stale = any(f.stale for f in live)   # an empty band says so itself, in its own band
     return dataclasses.replace(oldest, stale=stale)
 
 

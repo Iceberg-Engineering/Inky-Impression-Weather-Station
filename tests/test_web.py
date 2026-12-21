@@ -422,12 +422,16 @@ def test_preview_never_serves_the_setup_screen_from_memory(env):
 
 def test_dashboard_offers_compare_and_explains_one_place(env):
     st, nm, client = env
+    hint = "Med en plats visas Översikt"
     page = client.get("/").get_data(as_text=True)
     assert 'value="compare"' in page and "Jämför" in page
-    assert "Lägg till en plats till för att jämföra" in page      # one place saved
-    st.update_config(lambda c: c["locations"].append(
-        {"name": "Luleå", "lat": 65.58, "lon": 22.15, "provider": "yr"}))
+    assert hint not in page                                    # only while Jämför is selected
     st.update_config(lambda c: c.update(layout="compare"))
     page = client.get("/").get_data(as_text=True)
-    assert "Lägg till en plats till för att jämföra" not in page
+    assert hint in page and 'class="chip">Översikt' in page    # one place: drawn as the overview
+    st.update_config(lambda c: c["locations"].append(
+        {"name": "Luleå", "lat": 65.58, "lon": 22.15, "provider": "yr"}))
+    page = client.get("/").get_data(as_text=True)
+    assert hint not in page and 'class="chip">Jämför' in page
+    assert "Stockholm och Luleå" in page
     assert client.get("/preview.png").status_code == 200       # the two-place frame draws

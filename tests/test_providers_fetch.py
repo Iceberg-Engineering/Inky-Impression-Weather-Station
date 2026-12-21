@@ -70,3 +70,15 @@ def test_old_cache_entries_use_the_file_time(tmp_path, monkeypatch):
     os.utime(path, (time.time() - 5400, time.time() - 5400))
     _, stale, fetched = base.fetch_json(url, session=Session(requests.ConnectionError("x")))
     assert stale and abs(fetched.timestamp() - (time.time() - 5400)) < 5
+
+
+def test_a_dead_host_fails_fast(tmp_path, monkeypatch):
+    monkeypatch.setattr(base, "STATE_DIR", str(tmp_path))
+    seen = {}
+
+    class Spy(Session):
+        def get(self, url, headers=None, timeout=0):
+            seen["timeout"] = timeout
+            return super().get(url, headers, timeout)
+    base.fetch_json("http://example.invalid/z", session=Spy(Resp(200, {}, {"a": 1})))
+    assert seen["timeout"] == (5, 20)

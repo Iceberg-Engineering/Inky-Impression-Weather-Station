@@ -180,7 +180,10 @@ def _noticeable_change(old, new, tz):
     if "days" not in new:
         return None  # the same screen without a forecast (info, setup, nothing fetched yet)
     today = new["date"]
-    for key in ("days", "days2"):   # days2: the second place of the compare layout
+    # days2 is the second place of the compare layout. A band that goes from cells to {}
+    # (its forecast is missing) shows nothing new: it is no change, so a good picture
+    # stays up, also after a restart.
+    for key in ("days", "days2"):
         if (key in new) != (key in old):
             return "forecast appeared or vanished"
         for date, cell in new.get(key, {}).items():
@@ -190,7 +193,7 @@ def _noticeable_change(old, new, tz):
                 continue  # today is cut short as the day goes on; it is not a forecast change
             reason = _day_change(old[key][date], cell, date)
             if reason:
-                return reason
+                return "%s: %s" % (new["id"][-1][0], reason) if key == "days2" else reason
     # the hourly strip slides on every check, so only hours that were on record are compared
     for key in new.get("shown_hours", []):
         if key in old.get("hours", {}) and old["hours"][key] != new["hours"][key]:
