@@ -7,7 +7,7 @@ import socket
 import threading
 import time
 import zlib
-from datetime import datetime, time as dtime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import __version__, buttons, netinfo, schedule
@@ -20,21 +20,9 @@ from .sun import is_daylight
 log = logging.getLogger("station")
 
 
-def _parse_hhmm(s):
-    try:
-        h, m = s.split(":")
-        return dtime(int(h), int(m))
-    except (AttributeError, ValueError):
-        return None
-
-
 def in_quiet_hours(cfg, now):
-    start = _parse_hhmm(cfg["quiet_hours"].get("start"))
-    end = _parse_hhmm(cfg["quiet_hours"].get("end"))
-    if not start or not end or start == end:
-        return False
-    t = now.time()
-    return start <= t < end if start < end else (t >= start or t < end)
+    """The same reading of quiet_hours as the config check, so the two always agree."""
+    return cfgmod.in_quiet_window(cfg["quiet_hours"], now.hour * 60 + now.minute)
 
 
 def use_night_theme(cfg, location, now):
@@ -51,15 +39,26 @@ def use_night_theme(cfg, location, now):
 
 SETTLE = 1.5     # wait for more presses before a redraw, so A-A-A skips two places
 CHECK_EVERY = 60  # how often to look for hotspot changes between redraws
-HOTSPOT_LOOK_EVERY = 300  # a hotspot that doesn't change the panel is looked at this seldom
+LOOK_EVERY = 300  # a panel without a forecast looks for one this often (seconds)
+CLOCK_JUMP = 120  # wall clock vs monotonic clock drifting this far means the clock was set
 SYNC_DIR = "/run/systemd/timesync"
 SYNC_FILE = SYNC_DIR + "/synchronized"   # appears once NTP has set the clock
 CLOCK_WAIT = 600  # give up waiting for it after this long (NTP may not be systemd's)
 
 
-def fetch_delay_for(host):
+def unit_seed():
+    """Something fixed and different for every unit: the machine id, else the host name."""
+    try:
+        with open("/etc/machine-id", encoding="ascii") as fh:
+            seed = fh.read().strip()
+    except OSError:
+        seed = ""
+    return seed or socket.gethostname()
+
+
+def fetch_delay_for(seed):
     """A fixed 1-5 minute delay per unit, so many stations don't hit the forecast API on the dot."""
-    return 60 + zlib.crc32(host.encode()) % 241
+    return 60 + zlib.crc32(seed.encode()) % 241
 
 
 class Station:
@@ -73,10 +72,13 @@ class Station:
         self._times = None
         self.next_due = 0.0             # interval mode: epoch seconds of the next redraw
         self.started = time.monotonic()
-        self.fetch_delay = fetch_delay_for(socket.gethostname())
+        self.fetch_delay = fetch_delay_for(unit_seed())
         self.check_only = False         # the pending wake-up is a "look", not a forced draw
         self.last_frame = None          # the last image sent to the panel
-        self._hotspot_looked = -HOTSPOT_LOOK_EVERY
+        self._looked = -LOOK_EVERY      # when the panel last looked for a forecast to show
+        self._offset = None             # wall clock minus monotonic clock, to spot a clock being set
+        self._jump_pending = False
+        self._last_cfg = None
         self._state_cleared = False
         self.display = display or open_display()
         self.wake = threading.Event()   # set by buttons or the dashboard to redraw now
@@ -176,12 +178,14 @@ class Station:
             return render_setup(hotspot, cfg), schedule.other_screen("setup")
         nxt = self.upcoming_check(cfg, now)
         station_tz = ZoneInfo(cfg["timezone"])
+        used = self.used_times(cfg, now) if nxt else []
         img = render(forecast, loc, now, tz, lang=cfg["language"], layout=cfg["layout"],
                      night=use_night_theme(cfg, loc, now),
                      error=error if forecast is None else None, next_check=nxt,
-                     check_times=self.used_times(cfg, now) if nxt else None, clock_tz=station_tz)
+                     check_times=used or None, clock_tz=station_tz)
         warn = "error" if forecast is None and error else ("stale" if forecast and forecast.stale else "")
-        return img, schedule.summarize(forecast, loc, now, tz, cfg["language"], cfg["layout"], warn)
+        return img, schedule.summarize(forecast, loc, now, tz, cfg["language"], cfg["layout"], warn,
+                                       [t.strftime("%H:%M") for t in used])
 
     def frame(self, cfg, now=None, hotspot=None, force_setup=False):
         return self.compose(cfg, now, hotspot, force_setup)[0]
@@ -192,6 +196,7 @@ class Station:
         self.last_refresh = time.time()
         self.last_frame = img
         self.shown = summary
+        self._looked = time.monotonic()   # a fresh picture (e.g. setup steps asked for by a button) stays a while
         # Remember what the panel shows, so a restart does not redraw an unchanged screen.
         # Only in set-times mode: interval mode redraws every time anyway.
         if cfg["refresh_times"] and self.state_dir:
@@ -224,11 +229,21 @@ class Station:
             return True
         return os.path.exists(SYNC_FILE) or not os.path.isdir(SYNC_DIR)
 
-    def screen_known(self, cfg):
-        """Does the stored screen show the place, layout and language that are configured?"""
+    def screen_known(self, cfg, now):
+        """Does the stored screen show the place, layout, language and check times that are
+        configured?"""
         shown = self.shown
+        used = [t.strftime("%H:%M") for t in self.used_times(cfg, now)]
         return (schedule.matches_identity(shown, cfgmod.active_location(cfg), cfg["layout"],
-                                          cfg["language"]) and shown.get("warn") != "error")
+                                          cfg["language"], used) and shown.get("warn") != "error")
+
+    def panel_frame(self, cfg):
+        """The last frame drawn, if the panel shows a forecast; else None (render fresh).
+        The setup steps carry the hotspot password and are never kept for the dashboard."""
+        if self.last_frame is not None and schedule.panel_rank(self.shown) == 3 \
+                and self.shown.get("screen") == "forecast":
+            return self.last_frame
+        return None
 
     @staticmethod
     def _attempt(draw, *args):
@@ -239,48 +254,75 @@ class Station:
             log.exception("refresh failed")
             return False
 
-    def _look_at_hotspot(self, cfg, now, hotspot, quiet):
-        if not schedule.hotspot_check_now(quiet, hotspot, self.shown):
+    def _look_for_forecast(self, cfg, now, hotspot):
+        """A panel with no forecast (blank, error or the setup steps) looks for one every few
+        minutes, and changes only towards a forecast: it never flips between the error and
+        the setup screen as the hotspot comes and goes."""
+        if schedule.panel_rank(self.shown) >= 3:
             return False
-        if time.monotonic() - self._hotspot_looked < HOTSPOT_LOOK_EVERY:
+        if time.monotonic() - self._looked < LOOK_EVERY:
             return False
-        self._hotspot_looked = time.monotonic()
+        self._looked = time.monotonic()
         return self._attempt(self.check, cfg, now, hotspot)
+
+    def _clock_jumped(self):
+        """Has the wall clock been set since we last looked? (A Pi has no battery clock: it
+        starts with the time it was shut down at, and NTP corrects it a little later.)"""
+        offset = time.time() - time.monotonic()
+        if self._offset is None:
+            self._offset = offset
+        elif abs(offset - self._offset) > CLOCK_JUMP:
+            self._offset = offset
+            self._jump_pending = True
+        return self._jump_pending
 
     def cycle(self, cfg, now, hotspot, forced):
         """One pass of the loop: decide whether to draw, and when to look next.
 
         `forced` means something woke the loop (a button, the dashboard). A button or
         "refresh now" draws at once; a dashboard save in set-times mode only looks at
-        the screen, and draws if the place, layout or language changed."""
+        the screen, and draws if the place, layout, language or the listed times changed."""
         quiet = in_quiet_hours(cfg, now)
         times = schedule.parse_times(cfg["refresh_times"])
         hard = forced and not self.check_only
         ask = forced and self.check_only
+        jumped = self._clock_jumped()
         if times != self._times:           # mode or times edited: start over
             self._times, self._primed = times, False
         drawn = False
         if times:
+            if not self.clock_ok() and not hard:
+                # The date is not known yet, so no forecast screen and no schedule. The setup
+                # steps carry no date, so a unit without a forecast may still show them.
+                if hotspot and not quiet and schedule.panel_rank(self.shown) < 2:
+                    drawn = self._attempt(self.refresh, cfg, hotspot, True)
+                return drawn
             first = not self._primed
             if first:
                 # after a start, trust a stored screen that matches the configuration
-                due = not self.screen_known(cfg)
-                ready = True
+                due = not self.screen_known(cfg, now)
+            elif jumped:
+                due = False               # the clock was set: find the next time, don't check
             else:
-                due = self.next_check is not None and now >= self.next_check
-                ready = self.clock_ok()
-            run = due and ready
+                due = self.next_check is not None and now.timestamp() >= self.next_check.timestamp()
+            self._jump_pending = False
             if hard:
                 drawn = self._attempt(self.refresh, cfg, hotspot, True)
-            elif not quiet and (run or ask):
-                if run and not first:
+            elif not quiet and (due or ask):
+                skip = False
+                if due and not first and not ask:
                     self.showing_info = False   # the info screen is temporary
+                    started, today = time.monotonic(), now.date()
                     if self.wake.wait(self.fetch_delay):   # spread the load on the forecast API;
                         return False                        # a button press cuts the wait short
-                drawn = self._attempt(self.check, cfg, now, hotspot)
-            elif not quiet and not due and self._look_at_hotspot(cfg, now, hotspot, quiet):
+                    now = now + timedelta(seconds=time.monotonic() - started)
+                    # after the wait the check may have slid into quiet hours or past midnight
+                    skip = in_quiet_hours(cfg, now) or now.date() != today
+                if not skip:
+                    drawn = self._attempt(self.check, cfg, now, hotspot)
+            elif not quiet and not due and self._look_for_forecast(cfg, now, hotspot):
                 drawn = True
-            if hard or first or run:
+            if hard or first or due or ask or jumped:
                 self._primed = True
                 self.next_check = self.upcoming_check(cfg, now)
         else:
@@ -290,7 +332,7 @@ class Station:
             due = now.timestamp() >= self.next_due
             if forced or (due and not quiet):
                 drawn = self._attempt(self.refresh, cfg, hotspot, forced)
-            elif self._look_at_hotspot(cfg, now, hotspot, quiet):
+            elif not quiet and self._look_for_forecast(cfg, now, hotspot):
                 drawn = True
             if due or forced:
                 # next redraw on the next whole interval (…:00, :15, :30, :45)
@@ -302,9 +344,22 @@ class Station:
         if cfg["refresh_times"]:
             if self.next_check is None:
                 return CHECK_EVERY
-            wait = (self.next_check - now).total_seconds()
+            wait = self.next_check.timestamp() - now.timestamp()    # absolute: DST-safe
             return CHECK_EVERY if wait <= 0 else max(1, min(CHECK_EVERY, wait))
         return max(1, min(CHECK_EVERY, self.next_due - now.timestamp()))
+
+    def _load_for_loop(self):
+        """Load the config and apply button presses. A config that will not load keeps the
+        last good one (and says so) instead of crash-looping the service."""
+        try:
+            cfg = self.apply_actions(self.load_config())
+        except (cfgmod.ConfigError, ValueError, OSError) as exc:
+            if self._last_cfg is None:
+                raise
+            log.error("config not usable, keeping the last good one: %s", exc)
+            return self._last_cfg
+        self._last_cfg = cfg
+        return cfg
 
     def run(self):
         while True:
@@ -312,7 +367,7 @@ class Station:
             if forced:
                 time.sleep(SETTLE)
                 self.wake.clear()
-            cfg = self.apply_actions(self.load_config())
+            cfg = self._load_for_loop()
             now = datetime.now(ZoneInfo(cfg["timezone"]))
             self.cycle(cfg, now, netinfo.hotspot(), forced)
             self.wake.wait(timeout=self.sleep_for(cfg, datetime.now(ZoneInfo(cfg["timezone"]))))

@@ -108,19 +108,39 @@ def _hour_label(t):
     return t.strftime("%H") if t.minute == 0 else t.strftime("%H:%M")
 
 
-def check_note(check_times, next_check, lang, short=False):
-    """"May change at 04 · 09 · 12": when the screen can change (honest: it often won't)."""
+def check_note(check_times, next_check, lang, count=None):
+    """"May change at 04 · 09 · 12": when the screen can change (honest: it often won't).
+
+    With `count` only that many times are named, starting at the next one (so a long list
+    that does not fit still starts with what matters)."""
     s = strings(lang)
-    if short or not check_times:
-        return "%s %s" % (s["may_change"], _hour_label(next_check))
-    return "%s %s" % (s["may_change"], " · ".join(_hour_label(t) for t in check_times))
+    names = [_hour_label(t) for t in (check_times or [])]
+    if not names:
+        names = [_hour_label(next_check)]
+    elif count is not None:
+        first = next((i for i, t in enumerate(check_times)
+                      if (t.hour, t.minute) >= (next_check.hour, next_check.minute)), 0)
+        names = names[first:first + count] or names[:count]
+    return "%s %s" % (s["may_change"], " · ".join(names))
 
 
-def forecast_note(forecast, tz, lang):
-    """"Forecast from 09:00", or "Offline · forecast from 09:00" for old data."""
+def forecast_note(forecast, tz, lang, short=False):
+    """"Forecast from 09:00", or "Offline · forecast from 09:00" for old data
+    (short: "Forecast 09:00", "Offline · 09:00")."""
     s = strings(lang)
     when = forecast.fetched.astimezone(tz).strftime("%H:%M")
-    return (s["forecast_offline"] if forecast.stale else s["forecast_from"]) % when
+    key = "forecast_offline" if forecast.stale else "forecast_from"
+    return s[key + ("_short" if short else "")] % when
+
+
+def _fit_note(c, check_times, next_check, lang, room):
+    """The longest wording of the check times that fits in `room` px, or None."""
+    n = len(check_times or []) or 1
+    for count in (None, *range(n - 1, 0, -1)):
+        text = check_note(check_times, next_check, lang, count)
+        if c.width(text, 20, True) <= room:
+            return text
+    return None
 
 
 def _fit_name(c, name, room):
@@ -152,16 +172,25 @@ def _header(c, location, now, lang, forecast, error, next_check=None, check_time
             c.text((WIDTH // 2, 62), s["offline"], 18, role="warn", anchor="ms")
         c.hline(70)
         return
-    if forecast is not None:
-        left = forecast_note(forecast, clock_tz or now.tzinfo, lang)
-        c.text((16, 63), left, 20, role="warn" if forecast.stale else "fg", bold=True, anchor="ls")
-        room = WIDTH - 16 - 16 - c.width(left, 20, True) - 24
+    left, note = None, None
+    ctz = clock_tz or now.tzinfo
+    if forecast is None:
+        note = _fit_note(c, check_times, next_check, lang, WIDTH - 32)
     else:
-        room = WIDTH - 32
-    note = check_note(check_times, next_check, lang)
-    if c.width(note, 20, True) > room:
-        note = check_note(check_times, next_check, lang, short=True)
-    c.text((WIDTH - 16, 63), note, 20, bold=True, anchor="rs")
+        # the whole list; else the times from the next one on, as many as fit; else the
+        # left note in its short form
+        for short in (False, True):
+            left = forecast_note(forecast, ctz, lang, short)
+            room = WIDTH - 32 - c.width(left, 20, True) - 24
+            note = _fit_note(c, check_times, next_check, lang, room)
+            if note:
+                break
+        else:
+            note = check_note(check_times, next_check, lang, 1)
+    if left:
+        c.text((16, 63), left, 20, role="warn" if forecast.stale else "fg", bold=True, anchor="ls")
+    if note:
+        c.text((WIDTH - 16, 63), note, 20, bold=True, anchor="rs")
     c.hline(70)
 
 

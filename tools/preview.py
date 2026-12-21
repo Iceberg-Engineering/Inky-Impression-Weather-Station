@@ -16,10 +16,12 @@ tz = ZoneInfo("Europe/Stockholm")
 loc = {"name": "Stockholm", "lat": 59.3293, "lon": 18.0686, "provider": "yr"}
 fc = base.make_forecast(loc, "yr", yr.parse(samples.yr_payload()), False, tz)
 # Set-times header: the forecast's age and the times the screen may change, no clock.
-# A frame drawn at 16:00 (day) and one at 22:00 (night), at the sample's own times.
-CHECKS = [dtime(4), dtime(9), dtime(12), dtime(16), dtime(22)]
+# A frame drawn at 14:00 (day) and one at 22:00, like a household with checks at 04, 09, 12,
+# 14 and 22. The night frames are what night_mode "on" draws: at set times "auto" always gives
+# the light theme, so the dark preview is passed night=True explicitly.
+CHECKS = [dtime(4), dtime(9), dtime(12), dtime(14), dtime(22)]
 for layout in render.LAYOUTS:
-    for night, hour, nxt in ((False, 16, 22), (True, 22, 4)):
+    for night, hour, nxt in ((False, 14, 22), (True, 22, 4)):
         now = datetime(2026, 10, 19, hour, 0, tzinfo=tz)
         fc.fetched = now
         nxt = datetime(2026, 10, 19 if nxt > hour else 20, nxt, 0, tzinfo=tz)

@@ -50,25 +50,21 @@ def next_check(times, now, skip=None):
         date = now.date() + timedelta(days=day)
         for t in times:
             candidate = datetime.combine(date, t, tzinfo=now.tzinfo)
-            if candidate > now and not (skip and skip(candidate)):
+            if candidate.timestamp() > now.timestamp() and not (skip and skip(candidate)):
                 return candidate
     return None
 
 
-def hotspot_check_now(quiet, hotspot, shown):
-    """Should a change of hotspot state make the station look at the screen right away?
-
-    Only when the panel would change for it: the hotspot is up and the panel has no
-    forecast to keep (a new unit needs the setup steps), or the hotspot is gone and the panel
-    still shows the setup steps (the owner just fixed the WiFi). A unit that has a forecast
-    keeps it through a WiFi outage, so the hotspot coming and going costs no redraw. Never
-    during quiet hours."""
-    if quiet or not isinstance(shown, dict):
-        return False
-    on_setup = shown.get("screen") == "setup"
-    if hotspot:
-        return not on_setup and "days" not in shown
-    return on_setup
+def panel_rank(shown):
+    """How far along a panel is: 0 nothing known, 1 the error screen, 2 the setup steps,
+    3 a forecast (or the info screen, which a button asked for)."""
+    if not isinstance(shown, dict) or shown.get("v") != STATE_VERSION:
+        return 0
+    if shown.get("screen") == "setup":
+        return 2
+    if shown.get("screen") == "forecast" and "days" not in shown:
+        return 1
+    return 3
 
 
 # --- what is shown ----------------------------------------------------------
@@ -76,19 +72,20 @@ def _deg(v):
     return None if v is None else int(round(v))
 
 
-def identity(location, layout, lang):
-    """What makes a screen "this place, this layout, this language"."""
+def identity(location, layout, lang, times=()):
+    """What makes a screen "this place, layout and language, listing these check times"
+    (the header names the times, so a changed list is a visible change)."""
     return [location["name"], location["lat"], location["lon"], location.get("provider"),
-            layout, lang]
+            layout, lang, list(times)]
 
 
-def matches_identity(summary, location, layout, lang):
+def matches_identity(summary, location, layout, lang, times=()):
     return (isinstance(summary, dict) and summary.get("v") == STATE_VERSION
             and summary.get("screen") == "forecast" and "days" in summary
-            and summary.get("id") == identity(location, layout, lang))
+            and summary.get("id") == identity(location, layout, lang, times))
 
 
-def summarize(forecast, location, now, tz, lang, layout, warn=None):
+def summarize(forecast, location, now, tz, lang, layout, warn=None, times=()):
     """Describe a forecast screen by the things a person would notice changing.
 
     Day cells: the drawn symbol (day form), the rounded temperatures, and whether a rain
@@ -97,7 +94,7 @@ def summarize(forecast, location, now, tz, lang, layout, warn=None):
     time the sun sets would flash the screen for nothing. `warn` is "" for a plain screen,
     "stale" when the offline notice shows and "error" for the error screen."""
     out = {"v": STATE_VERSION, "screen": "forecast", "date": now.date().isoformat(),
-           "id": identity(location, layout, lang), "warn": warn or ""}
+           "id": identity(location, layout, lang, times), "warn": warn or ""}
     if not forecast or not forecast.points:
         return out
     today = now.date()
@@ -146,13 +143,17 @@ def noticeable_change(old, new, tz=None):
 def _noticeable_change(old, new, tz):
     if not isinstance(old, dict) or old.get("v") != STATE_VERSION:
         return "nothing known about the screen"
+    rank_old, rank_new = panel_rank(old), panel_rank(new)
+    if rank_old in (1, 2) and rank_new in (1, 2):
+        # a panel without a forecast only moves on: error -> setup steps, never back
+        return "setup steps needed" if rank_new > rank_old else None
     if new.get("warn") == "error" and old.get("screen") == "forecast" \
             and old.get("date") == new.get("date") and "days" in old:
         return None  # never replace today's good picture with "could not fetch weather"
     if old.get("screen") != new.get("screen"):
         return "screen changed"
     if old.get("id") != new.get("id"):
-        return "location, layout or language changed"
+        return "location, layout, language or check times changed"
     if old.get("date") != new.get("date"):
         return "new day"
     # a stale (offline) notice, or its going away, is no reason on its own

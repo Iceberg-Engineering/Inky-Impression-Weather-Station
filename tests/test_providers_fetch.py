@@ -55,3 +55,18 @@ def test_a_failed_fetch_reports_the_age_of_the_cached_data(tmp_path, monkeypatch
     json.dump(entry, open(path, "w"))
     data, stale, fetched = base.fetch_json(url, session=Session(requests.ConnectionError("x")))
     assert stale and abs(fetched.timestamp() - (time.time() - 7200)) < 5
+
+
+def test_old_cache_entries_use_the_file_time(tmp_path, monkeypatch):
+    import os
+    monkeypatch.setattr(base, "STATE_DIR", str(tmp_path))
+    url = "http://example.invalid/z"
+    base.fetch_json(url, session=Session(Resp(200, {}, {"a": 1})))
+    path = base._cache_path(url)
+    entry = json.load(open(path))
+    entry.pop("fetched")
+    entry["expires"] = 0
+    json.dump(entry, open(path, "w"))
+    os.utime(path, (time.time() - 5400, time.time() - 5400))
+    _, stale, fetched = base.fetch_json(url, session=Session(requests.ConnectionError("x")))
+    assert stale and abs(fetched.timestamp() - (time.time() - 5400)) < 5
