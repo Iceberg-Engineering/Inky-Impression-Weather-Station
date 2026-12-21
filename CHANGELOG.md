@@ -42,8 +42,8 @@ Impression.
   the default.
 - **No pointless flash in the every-N-minutes mode.** If the new picture is
   exactly the same as the one on the screen, the station leaves the screen
-  alone. A button press, a dashboard save or a changed rotation or colour
-  setting still redraws, and so does the first check after a restart.
+  alone. A button press or a changed rotation or colour setting still
+  redraws, and so does the first check after a restart.
 - **Only on a real change.** A new date, a changed forecast day in view, or
   a new place, layout or language redraws. The "now" box, today's cell and
   old data do not.
@@ -52,10 +52,12 @@ Impression.
   ticking clock is gone, in both modes: the screen shows when the forecast
   was fetched, never the current time. The info screen says when it was
   drawn ("Ritad 16:50").
-- **Buttons redraw at once**, in one flash, also without WiFi. In
-  set-times mode a dashboard save redraws only if the location, layout,
-  language, check times, quiet hours or rotation changed. The info screen
-  shows the setup hotspot's name, password and address.
+- **Buttons redraw at once**, in one flash, also without WiFi. The info
+  screen shows the setup hotspot's name, password and address.
+- **Saving in the dashboard redraws only if the screen would change**, in
+  both modes: a new place, layout, language, check times or rotation.
+  Saving something the screen doesn't show, such as WiFi or the contact,
+  leaves it alone. "Refresh the screen now" always redraws.
 - **Partial refresh where possible** (rarely, in practice: most redraws are
   still full). Needs `inky>=2.7.1`.
 - **Light theme** for "auto" night mode in set-times mode.

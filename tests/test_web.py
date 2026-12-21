@@ -142,6 +142,16 @@ def test_saving_a_turned_screen_redraws_in_full_but_other_saves_only_check(env):
     assert st._actions == ["check"]       # unchanged this time
 
 
+def test_a_save_in_interval_mode_only_asks_for_a_look(env):
+    st, nm, client = env
+    client.post("/settings", data=_settings(refresh_mode="interval", refresh_minutes="30"), headers=H)
+    assert st._actions == ["check"]
+    st._actions.clear()
+    client.post("/settings", data=_settings(refresh_mode="interval", refresh_minutes="30",
+                                            rotate="180"), headers=H)
+    assert st._actions == ["refresh"]     # a turned screen still redraws in full
+
+
 def test_wifi_add_and_delete(env):
     st, nm, client = env
     client.post("/wifi/add", data={"ssid": "Cafe", "password": "", "priority": "2"}, headers=H)

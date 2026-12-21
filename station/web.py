@@ -137,9 +137,9 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         return station.load_config()
 
     def changed(message=None, redraw=False):
-        # at set times a save only asks the station to look: it redraws if the place, layout
-        # or language changed, and otherwise leaves the panel alone
-        station.press("check" if cfg()["refresh_times"] and not redraw else "refresh")
+        # a save only asks the station to look: it redraws if the picture would change (the
+        # place, layout, language, check times…) and otherwise leaves the panel alone
+        station.press("refresh" if redraw else "check")
         flash(message or TEXT[cfg()["language"]]["saved"])
         return redirect(url_for("index") + (request.form.get("anchor") or ""))
 

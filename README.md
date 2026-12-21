@@ -81,9 +81,8 @@ unchanged.
 **Interval mode.** At each interval the station builds the new picture and
 compares it with the one on the panel. If there is no visible change,
 nothing is drawn and the screen does not flash. A button press, "refresh
-now", a dashboard save, a change of rotation or saturation, and the first
-check after a restart always draw. Nothing is written to the SD card for
-this.
+now", a change of rotation or saturation, and the first check after a
+restart always draw. Nothing is written to the SD card for this.
 
 **The header.** There is no clock, in either mode: a clock on a screen that
 is not redrawn every minute is wrong most of the time. The left side of the
@@ -98,9 +97,11 @@ not fit, it is trimmed to the next times, and if even that does not fit,
 only the next time is shown.
 
 **Buttons.** A button press redraws at once, one flash per press burst,
-because the person pressing asked for it and can look away. In set-times
-mode, saving in the dashboard redraws only if the location, layout,
-language, check times, quiet hours or screen rotation changed. "Refresh the screen now" always redraws.
+because the person pressing asked for it and can look away. Saving in the
+dashboard redraws only if the screen would look different: a new location,
+layout, language, check times or rotation. Saving something the screen
+does not show, such as WiFi or the contact, leaves it alone. "Refresh the
+screen now" always redraws.
 
 **Without WiFi.** The forecast stays, marked offline. The setup hotspot's
 screen appears only on a unit that has no forecast at all. A panel with no
