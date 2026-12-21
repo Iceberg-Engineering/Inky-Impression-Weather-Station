@@ -6,7 +6,7 @@ project with a planning thread) to agents run under
 any agent or person picking the work up. Day-to-day rules for agents live in
 [`AGENTS.md`](AGENTS.md); status per item lives in [`ROADMAP.md`](ROADMAP.md).
 
-Snapshot date: 2026-12-01 (panel row updated 2026-12-19).
+Snapshot date: 2026-12-01 (panel row updated 2026-12-21).
 
 ## 1. Goal
 
