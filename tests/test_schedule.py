@@ -777,6 +777,21 @@ def test_interval_dashboard_save_draws_only_a_changed_picture(interval):
     assert len(st.display.frames) == 3
 
 
+def test_interval_save_or_next_tick_ends_the_info_screen(interval):
+    make, path, tmp, box, calls = interval
+    st = make()
+    assert step(st, now_at(10, 1))
+    st.press("info")
+    assert step(st, now_at(10, 2), forced=True) and st.showing_info
+    st.press("check")                                 # a dashboard save
+    step(st, now_at(10, 3), forced=True)
+    assert not st.showing_info and st.shown["screen"] == "forecast"
+    st.press("info")
+    step(st, now_at(10, 4), forced=True)
+    step(st, now_at(10, 15))                          # the next interval
+    assert not st.showing_info and st.shown["screen"] == "forecast"
+
+
 def test_interval_first_tick_after_a_restart_draws(interval):
     make, path, tmp, box, calls = interval
     assert step(make(), now_at(10, 1))
