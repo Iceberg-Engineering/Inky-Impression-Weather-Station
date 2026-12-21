@@ -281,11 +281,22 @@ def test_theme_in_set_times_mode_is_light_unless_always_on():
 def test_header_wording_and_fallback():
     fc = forecast()
     fc.fetched = datetime(2026, 10, 19, 7, 0, tzinfo=ZoneInfo("UTC"))   # 09:00 in Stockholm
-    assert render.forecast_note(fc, TZ, "sv") == "Prognos från 09:00"
-    assert render.forecast_note(fc, TZ, "en") == "Forecast from 09:00"
+    assert render.forecast_note(fc, TZ, "sv") == "Uppdaterad 09:00"
+    assert render.forecast_note(fc, TZ, "en") == "Updated 09:00"
+    assert render.forecast_note(fc, TZ, "sv", short=True) == "Uppdaterad 09:00"
     fc.stale = True
-    assert render.forecast_note(fc, TZ, "sv") == "Ingen anslutning · prognos från 09:00"
-    assert render.forecast_note(fc, TZ, "en") == "Offline · forecast from 09:00"
+    assert render.forecast_note(fc, TZ, "sv") == "Ingen anslutning · uppdaterad 09:00"
+    assert render.forecast_note(fc, TZ, "en") == "Offline · updated 09:00"
+    assert render.forecast_note(fc, TZ, "sv", short=True) == "Ingen anslutning · 09:00"
+    assert render.forecast_note(fc, TZ, "en", short=True) == "Offline · 09:00"
+    # data from an earlier day says which day
+    fc.fetched = datetime(2026, 10, 18, 10, 7, tzinfo=TZ)                  # a Sunday
+    today = NOW.date()
+    assert render.forecast_note(fc, TZ, "sv", today=today) == "Ingen anslutning · uppdaterad sön 10:07"
+    assert render.forecast_note(fc, TZ, "en", today=today) == "Offline · updated Sun 10:07"
+    assert render.forecast_note(fc, TZ, "en", True, today) == "Offline · Sun 10:07"
+    fc.fetched = datetime(2026, 10, 19, 1, 7, tzinfo=TZ)
+    assert render.forecast_note(fc, TZ, "en", today=today) == "Offline · updated 01:07"
     from datetime import time as t
     times = [t(4), t(9), t(12), t(14), t(22)]
     assert render.check_note(times, at(12), "sv") == "Kan ändras kl 04 · 09 · 12 · 14 · 22"
@@ -715,7 +726,39 @@ def test_interval_header_says_when_the_forecast_was_fetched():
     fc = Forecast(location="X", provider="yr", points=[], fetched=datetime(2026, 10, 19, 9, 5, tzinfo=TZ))
     other = dataclasses.replace(fc, fetched=datetime(2026, 10, 19, 9, 35, tzinfo=TZ))
     draw = lambda f: render.render(f, loc, NOW, TZ, clock_tz=TZ).tobytes()
-    assert draw(fc) != draw(other)        # "Prognos från 09:05" vs "... 09:35"
+    assert draw(fc) != draw(other)        # "Uppdaterad 09:05" vs "... 09:35"
+
+
+def _left_note_ink(img):
+    """Dark or coloured pixels in the left half of the header's second line."""
+    box = img.convert("RGB").crop((0, 46, 400, 69))
+    return sum(n for n, px in box.getcolors(1 << 16) if px != (255, 255, 255))
+
+
+def test_interval_header_marks_stale_data():
+    loc = {"name": "X", "lat": 59.3, "lon": 18.1}
+    fc = forecast()
+    fresh = render.render(fc, loc, NOW, TZ, clock_tz=TZ)
+    assert _left_note_ink(fresh) > 0
+    fc.stale = True
+    stale = render.render(fc, loc, NOW, TZ, clock_tz=TZ)
+    assert stale.tobytes() != fresh.tobytes()
+
+
+def test_interval_error_screen_has_no_left_note():
+    img = render.render(None, LOC, NOW, TZ, error="boom", clock_tz=TZ)
+    assert _left_note_ink(img) == 0
+
+
+def test_interval_header_shows_the_weekday_for_an_earlier_day():
+    loc = {"name": "X", "lat": 59.3, "lon": 18.1}
+    fc = forecast()
+    fc.stale = True
+    fc.fetched = NOW.replace(hour=10)
+    same_day = render.render(fc, loc, NOW, TZ, clock_tz=TZ)
+    fc.fetched = NOW.replace(hour=10, day=18)
+    earlier = render.render(fc, loc, NOW, TZ, clock_tz=TZ)
+    assert earlier.tobytes() != same_day.tobytes()
 
 
 # --- the clock after a boot (no battery clock on the Pi) ---------------------

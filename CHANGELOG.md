@@ -43,8 +43,8 @@ Impression.
 - **Only on a real change.** A new date, a changed forecast day in view, or
   a new place, layout or language redraws. The "now" box, today's cell and
   old data do not.
-- **A clearer header.** "Prognos från 09:00" and "Kan ändras kl 04 · 09 ·
-  12". The ticking clock is gone, in both modes: the screen shows when the
+- **A clearer header.** "Uppdaterad 09:00" and "Kan ändras kl 04 · 09 ·
+  12". Old data says "Ingen anslutning · uppdaterad sön 12:07". The ticking clock is gone, in both modes: the screen shows when the
   forecast was fetched, never the current time. The info screen says when
   it was drawn ("Ritad 16:50").
 - **Buttons redraw at once**, in one flash, also without WiFi. In

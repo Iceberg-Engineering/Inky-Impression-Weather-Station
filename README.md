@@ -79,13 +79,15 @@ Restarts, reboots and power cuts do not redraw a screen that is known and
 unchanged.
 
 **The header.** There is no clock, in either mode: a clock on a screen that
-is not redrawn every minute is wrong most of the time. The left side says
-"Prognos från 09:00", the time the data was really fetched, or "Ingen
-anslutning · prognos från 09:00" when the network is down. In set-times
-mode the right side says "Kan ändras kl 04
-· 09 · 12 · 14 · 22": the times the screen may change. It lists the times from the next one on,
-leaves out times inside quiet hours, and ends with "…" if the list is too
-long for the line.
+is not redrawn every minute is wrong most of the time. The left side of the
+second line says "Uppdaterad 09:00", the time the data was really fetched,
+or "Ingen anslutning · uppdaterad 09:00" when the network is down. Data from
+an earlier day adds the weekday: "Ingen anslutning · uppdaterad sön 12:07".
+In set-times mode the right side says "Kan ändras kl 04 · 09 · 12 · 14 ·
+22": the times the screen may change. It lists the times from the next one
+on, leaves out times inside quiet hours, and ends with "…" if the list is
+too long for the line. When space runs out the left note is shortened to
+"Uppdaterad 09:00" / "Ingen anslutning · 09:00".
 
 **Buttons.** A button press redraws at once, one flash per press burst,
 because the person pressing asked for it and can look away. In set-times
@@ -104,7 +106,7 @@ between checks, in practice nearly every redraw is full. Everything else is
 full too: the first redraw of each day, every button press, the first after
 a restart, a change of rotation, saturation, place, layout, language or
 theme, the info and setup screens, and every 7th redraw after 6 partial
-ones. The header box is just the changed "Prognos från" time. Partial
+ones. The header box is just the changed "Uppdaterad" time. Partial
 refresh needs the `inky` driver 2.7.1 or newer (`requirements.txt` pins
 `inky>=2.7.1,<3`); with an older driver every redraw is full.
 
