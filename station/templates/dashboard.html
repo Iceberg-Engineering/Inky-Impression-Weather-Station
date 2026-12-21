@@ -11,6 +11,7 @@
   // theme: "" follows the system, "light"/"dark" overrides it; set before paint to avoid a flash
   (function () {
     var root = document.documentElement, order = ["", "light", "dark"];
+    root.classList.add("js");   // the floating messages need the script that removes them
     try { var saved = localStorage.getItem("theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
     function current() { return root.dataset.theme || ""; }
     function label() {
@@ -74,7 +75,14 @@
     document.addEventListener("input", sync);
     document.addEventListener("DOMContentLoaded", sync);
     // Messages live in #toasts, which survives the page swap; new ones arrive in .flash-src.
-    function dismiss(t) { t.classList.add("leaving"); setTimeout(function () { t.remove(); }, 300); }
+    var lastOutside = null, lastCard = null;   // the last control and card used, for after a close
+    document.addEventListener("focusin", function (e) {
+      if (e.target.closest("#toasts")) return;
+      lastOutside = e.target.id || null;
+      var card = e.target.closest("section[id]");
+      lastCard = card ? card.id : lastCard;
+    });
+    function dismiss(t) { clearTimeout(t._t); t.classList.add("leaving"); setTimeout(function () { t.remove(); }, 300); }
     function enhance(t) {
       if (t.dataset.on) return;
       t.dataset.on = "1";
@@ -82,37 +90,84 @@
         var x = document.createElement("button");
         x.type = "button"; x.className = "toast-close"; x.textContent = "\u00d7";
         x.setAttribute("aria-label", t.parentNode.dataset.close || "Close");
-        x.addEventListener("click", function () { dismiss(t); });
+        x.addEventListener("click", function () {
+          dismiss(t);
+          var back = (lastOutside && document.getElementById(lastOutside)) || document.querySelector("#" + (lastCard || "locations") + " h2[tabindex]") || document.querySelector("main h2[tabindex]");
+          if (back) back.focus({ preventScroll: true });
+        });
         t.appendChild(x);
-      } else setTimeout(function () { dismiss(t); }, 4000);
+        return;
+      }
+      // "Saved." goes after a few seconds, longer for a long message; not while it is read
+      function arm() { clearTimeout(t._t); t._t = setTimeout(function () { dismiss(t); }, Math.max(4000, 70 * t.textContent.length)); }
+      t.addEventListener("mouseenter", function () { clearTimeout(t._t); });
+      t.addEventListener("focusin", function () { clearTimeout(t._t); });
+      t.addEventListener("mouseleave", arm);
+      t.addEventListener("focusout", arm);
+      arm();
     }
     function toasts(swapped) {
       var box = document.getElementById("toasts");
       if (!box) return;
       var fresh = document.querySelectorAll(".flash-src p");
       if (swapped && fresh.length) {
+        // emptied first, filled a moment later: the same text twice is then announced twice
         box.textContent = "";
-        fresh.forEach(function (p) {
-          var d = document.createElement("div");
-          d.className = "toast " + p.dataset.cat; d.textContent = p.textContent; box.appendChild(d);
-        });
+        var items = Array.prototype.map.call(fresh, function (p) { return [p.dataset.cat, p.textContent]; });
+        setTimeout(function () {
+          items.forEach(function (it) {
+            var d = document.createElement("div");
+            d.className = "toast " + it[0]; d.textContent = it[1]; box.appendChild(d);
+          });
+          box.querySelectorAll(".toast").forEach(enhance);
+        }, 100);
+        return;
       }
       box.querySelectorAll(".toast").forEach(enhance);
     }
     document.addEventListener("DOMContentLoaded", function () { toasts(false); });
+    // a snapshot for the Back button must not hold live messages (their timers are gone)
+    document.addEventListener("htmx:beforeHistorySave", function () {
+      document.querySelectorAll("#toasts .toast, .flash-src p").forEach(function (n) { n.remove(); });
+    });
+    // before the page is swapped, note where the card in use is and what had focus
+    var pending = null;
+    document.addEventListener("htmx:beforeSwap", function (e) {
+      pending = null;
+      if (!e.detail.target || e.detail.target.tagName !== "BODY") return;
+      var src = e.detail.requestConfig && e.detail.requestConfig.elt, card = src && src.closest && src.closest("section[id]");
+      var focus = document.activeElement, row = focus && focus.closest && focus.closest(".item"), near = row && (row.nextElementSibling || row.previousElementSibling);
+      var first = near && near.querySelector("select, button");
+      pending = { card: card && card.id, top: card ? card.getBoundingClientRect().top : 0,
+                  focus: focus && focus.id, next: first && first.id };
+    });
+    document.addEventListener("htmx:afterSwap", function (e) {
+      if (!pending || !pending.card) return;
+      // things above the card changed height (a pill less in the switcher): keep the card put
+      var card = document.getElementById(pending.card);
+      var d = card ? card.getBoundingClientRect().top - pending.top : 0;
+      if (Math.abs(d) >= 1) window.scrollBy({ top: d, behavior: "instant" });
+    });
     document.addEventListener("htmx:afterSettle", function (e) {
       sync();
       if (e.detail.target && e.detail.target.tagName === "BODY") {
         toasts(true);
-        // the control that was used is gone (deleted, or no longer offered): keep the place
-        var src = e.detail.requestConfig && e.detail.requestConfig.elt, card = src && src.closest && src.closest("section[id]");
-        if (card && (!document.activeElement || document.activeElement === document.body)) {
-          var h = document.querySelector("#" + card.id + " h2[tabindex]");
-          if (h) h.focus({ preventScroll: true });
+        // the control that was used is gone: the item's other arrow, the next row, else the card heading
+        if (pending && (!document.activeElement || document.activeElement === document.body)) {
+          var m = /^(loc-(?:show|up|down)|loc-delete|wifi-delete)-(.+)$/.exec(pending.focus || ""), ids = [];
+          if (m) ids = { "loc-up": ["loc-down-" + m[2]], "loc-down": ["loc-up-" + m[2]], "loc-show": ["loc-provider-" + m[2]] }[m[1]] || [pending.next];
+          ids.push(pending.next);
+          var target = null;
+          ids.forEach(function (id) { target = target || (id && document.getElementById(id)); });
+          target = target || (pending.card && document.querySelector("#" + pending.card + " h2[tabindex]"));
+          if (target) target.focus({ preventScroll: true });
         }
       }
       var err = document.querySelector("#display-form [role=alert]");   // a refused save: bring it into view
-      if (err && e.detail.target && e.detail.target.tagName === "BODY") err.scrollIntoView({ block: "center" });
+      if (err && e.detail.target && e.detail.target.tagName === "BODY") {
+        err.scrollIntoView({ block: "center" });
+        err.focus({ preventScroll: true });
+      }
       if (e.detail.target && e.detail.target.id === "time-list") {   // "add a time": go to the new field
         var inputs = e.detail.target.querySelectorAll("input");
         inputs[inputs.length - 1].focus();
@@ -195,7 +250,7 @@
     <div class="switcher">
       {% for loc in c.locations %}
       <form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}">
-        <button class="pill" aria-pressed="{{ 'true' if loop.index0 == c.active_location else 'false' }}">{{ loc.name }}</button>
+        <button id="switch-{{ item_key(loc.name, loc.lat, loc.lon) }}" class="pill" aria-pressed="{{ 'true' if loop.index0 == c.active_location else 'false' }}">{{ loc.name }}</button>
       </form>
       {% endfor %}
     </div>
@@ -212,19 +267,20 @@
   <div class="card-head"><h2 tabindex="-1">{{ t.locations }}</h2></div>
   <div class="list">
   {% for loc in c.locations %}
+  {%- set k = item_key(loc.name, loc.lat, loc.lon) %}
   <div class="item{{ ' active' if loop.index0 == c.active_location }}">
     <div class="grow"><div class="name">{{ loc.name }}</div>
       <div class="muted">{{ "%.4f"|format(loc.lat) }}, {{ "%.4f"|format(loc.lon) }}</div></div>
     <form method="post" action="{{ url_for('location_action', i=loop.index0, action='provider') }}">
       <input type="hidden" name="anchor" value="#locations">
-      <select class="compact" name="provider" aria-label="{{ t.provider }}: {{ loc.name }}" onchange="this.form.requestSubmit()">{% for p in providers %}<option value="{{ p }}"{% if p == loc.provider %} selected{% endif %}>{{ p|upper }}</option>{% endfor %}</select>
+      <select id="loc-provider-{{ k }}" class="compact" name="provider" aria-label="{{ t.provider }}: {{ loc.name }}" onchange="this.form.requestSubmit()">{% for p in providers %}<option value="{{ p }}"{% if p == loc.provider %} selected{% endif %}>{{ p|upper }}</option>{% endfor %}</select>
       <noscript><button class="btn">{{ t.save }}</button></noscript>
     </form>
     <div class="show-slot">{% if loop.index0 == c.active_location %}<span class="tag">{{ t.showing }}</span>
-    {% else %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-show-{{ loop.index0 }}" class="btn" aria-label="{{ t.show }}: {{ loc.name }}">{{ t.show }}</button></form>{% endif %}</div>
-    {% if not loop.first %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='up') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-up-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.up }}: {{ loc.name }}">{{ icon('up') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
-    {% if not loop.last %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='down') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-down-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.down }}: {{ loc.name }}">{{ icon('down') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
-    {% if c.locations|length > 1 %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='delete') }}" hx-confirm="{{ t.confirm_delete }} {{ loc.name }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-delete-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.delete }}: {{ loc.name }}">{{ icon('trash') }}</button></form>{% endif %}
+    {% else %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='show') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-show-{{ k }}" class="btn" aria-label="{{ t.show }}: {{ loc.name }}">{{ t.show }}</button></form>{% endif %}</div>
+    {% if not loop.first %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='up') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-up-{{ k }}" class="icon-btn" aria-label="{{ t.up }}: {{ loc.name }}">{{ icon('up') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
+    {% if not loop.last %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='down') }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-down-{{ k }}" class="icon-btn" aria-label="{{ t.down }}: {{ loc.name }}">{{ icon('down') }}</button></form>{% elif c.locations|length > 1 %}<span class="icon-slot" aria-hidden="true"></span>{% endif %}
+    {% if c.locations|length > 1 %}<form method="post" action="{{ url_for('location_action', i=loop.index0, action='delete') }}" hx-confirm="{{ t.confirm_delete }} {{ loc.name }}"><input type="hidden" name="anchor" value="#locations"><button id="loc-delete-{{ k }}" class="icon-btn" aria-label="{{ t.delete }}: {{ loc.name }}">{{ icon('trash') }}</button></form>{% endif %}
   </div>
   {% endfor %}
   </div>
@@ -301,7 +357,7 @@
     {% for category, message in get_flashed_messages(with_categories=true, category_filter=['display']) %}
     <div class="notice error" id="display-error" role="alert" tabindex="-1">{{ message }}</div>
     {% endfor %}
-    <div class="actions"><button class="btn-primary">{{ t.save }}</button></div>
+    <div class="actions"><button id="display-save" class="btn-primary">{{ t.save }}</button></div>
   </form>
 </section>
 </div>
@@ -312,16 +368,17 @@
   <h3>{{ t.saved_networks }}</h3>
   <div class="list">
   {% for n in saved %}
+  {%- set k = item_key(n.name) %}
   <div class="item{{ ' active' if n.active }}">
     <div class="grow"><div class="name">{{ n.ssid }}</div>
       {% if n.active %}<div class="muted">{{ t.connected }}{% if signal is not none %} · {{ signal }}%{% endif %}</div>{% endif %}</div>
     <form method="post" action="{{ url_for('wifi_priority') }}">
       <input type="hidden" name="name" value="{{ n.name }}">
-      <select id="wifi-priority-{{ loop.index0 }}" class="compact" name="priority" aria-label="{{ t.priority }}: {{ n.ssid }}" onchange="this.form.requestSubmit()">{% for p in range(0, 11) %}<option value="{{ p }}" {{ 'selected' if n.priority == p }}>{{ t.priority }} {{ p }}</option>{% endfor %}</select>
+      <select id="wifi-priority-{{ k }}" class="compact" name="priority" aria-label="{{ t.priority }}: {{ n.ssid }}" onchange="this.form.requestSubmit()">{% for p in range(0, 11) %}<option value="{{ p }}" {{ 'selected' if n.priority == p }}>{{ t.priority }} {{ p }}</option>{% endfor %}</select>
       <noscript><button class="btn">{{ t.save }}</button></noscript>
     </form>
     <form method="post" action="{{ url_for('wifi_delete') }}" hx-confirm="{{ t.confirm_delete }} {{ n.ssid }}">
-      <input type="hidden" name="name" value="{{ n.name }}"><button id="wifi-delete-{{ loop.index0 }}" class="icon-btn" aria-label="{{ t.delete }}: {{ n.ssid }}">{{ icon('trash') }}</button>
+      <input type="hidden" name="name" value="{{ n.name }}"><button id="wifi-delete-{{ k }}" class="icon-btn" aria-label="{{ t.delete }}: {{ n.ssid }}">{{ icon('trash') }}</button>
     </form>
   </div>
   {% endfor %}

@@ -186,19 +186,21 @@ dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; font-weight
 .notice.error { background: var(--danger-soft); color: var(--danger); }
 .notice:focus { outline: none; }
 h2[tabindex="-1"]:focus { outline: none; }
-/* the floating message: out of the page flow, so nothing under your finger moves */
-.toasts { position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translateX(-50%);
-          width: min(440px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px;
-          pointer-events: none; }
-.toast { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+/* the floating message: out of the page flow, so nothing under your finger moves. Only with
+   JavaScript, which also fades it: without, it is an ordinary box at the top of the page. */
+.toasts { display: flex; flex-direction: column; gap: 8px; margin: 12px auto 0; width: min(920px, calc(100vw - 24px)); }
+.toast { display: flex; align-items: center; justify-content: space-between; gap: 12px;
          padding: 12px 16px; border-radius: 12px; font-weight: 600;
          background: var(--ok-soft); color: var(--ok-ink); border: 1px solid var(--ok-ink);
          box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); transition: opacity 0.3s; }
 .toast.error { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
 .toast.leaving { opacity: 0; }
+.js .toasts { position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0;
+              width: min(440px, calc(100vw - 24px)); pointer-events: none; }
+.js .toast.error { pointer-events: auto; }
 .toast-close { flex: none; width: 44px; height: 44px; margin: -12px -16px -12px 0; border: 0; background: none;
                color: inherit; font: inherit; font-size: 24px; cursor: pointer; border-radius: 12px; }
-@media (max-width: 760px) { .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .js .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 .banner { padding: 16px; border-radius: 16px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 

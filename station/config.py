@@ -111,6 +111,16 @@ def in_quiet_window(quiet, minutes):
     return start <= minutes < end if start < end else (minutes >= start or minutes < end)
 
 
+_warned = set()
+
+
+def _warn_once(key, value, default):
+    """validate() runs on every load (every request, every loop pass): say it once."""
+    if (key, repr(value)) not in _warned:
+        _warned.add((key, repr(value)))
+        log.warning("unknown %s %r in the config, using %r", key, value, default)
+
+
 def validate(cfg):
     locs = cfg.get("locations")
     if not isinstance(locs, list) or not locs:
@@ -130,14 +140,12 @@ def validate(cfg):
             raise ConfigError("unknown provider '%s'" % loc["provider"])
     if not isinstance(cfg.get("active_location"), int) or not 0 <= cfg["active_location"] < len(locs):
         cfg["active_location"] = 0
-    if cfg.get("layout") not in LAYOUTS:
-        # e.g. a layout from a newer version after a rollback: draw the overview instead of
-        # refusing to start (the service restarts on failure, so a raise here is a crash loop)
-        log.warning("unknown layout %r, using overview", cfg.get("layout"))
-        cfg["layout"] = "overview"
-    for key, allowed in (("night_mode", NIGHT_MODES), ("language", LANGUAGES)):
+    # A value from a newer version (after a rollback) must not stop the station: the service
+    # restarts on failure, so a raise here is a crash loop. Use the default instead.
+    for key, allowed in (("layout", LAYOUTS), ("night_mode", NIGHT_MODES), ("language", LANGUAGES)):
         if cfg.get(key) not in allowed:
-            raise ConfigError("%s must be one of %s" % (key, ", ".join(allowed)))
+            _warn_once(key, cfg.get(key), DEFAULTS[key])
+            cfg[key] = DEFAULTS[key]
     if not isinstance(cfg.get("refresh_minutes"), (int, float)) or cfg["refresh_minutes"] < 5:
         raise ConfigError("refresh_minutes must be at least 5")
     cfg["refresh_times"] = clean_times(cfg.get("refresh_times"))
