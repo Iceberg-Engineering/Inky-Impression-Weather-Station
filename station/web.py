@@ -71,6 +71,10 @@ TEXT = {
         "last_update": "Senaste uppdatering", "signal": "WiFi-signal", "events": "Händelser",
         "no_events": "Inga händelser än.", "online": "Ansluten", "sections": "Avsnitt",
         "move": "Flytta",
+        "redraw": "Uppdatering av skärmen", "every_n": "Var N:e minut", "at_times": "Vid vissa tider",
+        "add_time": "Lägg till tid", "remove_time": "Ta bort tiden", "time_label": "Tid",
+        "times_hint": "Skärmen ritas bara om vid dessa tider, och bara om vädret har ändrats märkbart.",
+        "need_a_time": "Välj minst en tid.", "bad_minutes": "Antal minuter måste vara 5 till 1440.",
     },
     "en": {
         "title": "Weather station", "screen": "Screen", "refresh": "Refresh the screen now",
@@ -98,6 +102,10 @@ TEXT = {
         "last_update": "Last update", "signal": "WiFi signal", "events": "Events",
         "no_events": "No events yet.", "online": "Connected", "sections": "Sections",
         "move": "Move",
+        "redraw": "Screen updates", "every_n": "Every N minutes", "at_times": "At these times",
+        "add_time": "Add a time", "remove_time": "Remove this time", "time_label": "Time",
+        "times_hint": "The screen is only redrawn at these times, and only if the weather has changed noticeably.",
+        "need_a_time": "Choose at least one time.", "bad_minutes": "Minutes must be 5 to 1440.",
     },
 }
 
@@ -185,6 +193,11 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         return Response(buf.getvalue(), mimetype="image/png",
                         headers={"Cache-Control": "no-store"})
 
+    @app.get("/settings/time-row")
+    def time_row():
+        """One more empty time field for the "at these times" list (fetched by htmx)."""
+        return render_template("time_row.html", t=TEXT[cfg()["language"]], hhmm="")
+
     @app.post("/refresh")
     def refresh():
         station.press("refresh")
@@ -245,7 +258,18 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
             c["layout"] = f.get("layout", c["layout"])
             c["night_mode"] = f.get("night_mode", c["night_mode"])
             c["language"] = f.get("language", c["language"])
-            c["refresh_minutes"] = int(f.get("refresh_minutes") or c["refresh_minutes"])
+            minutes = f.get("refresh_minutes") or c["refresh_minutes"]
+            if len(str(minutes)) > 5 or not 5 <= int(minutes) <= 1440:
+                raise cfgmod.ConfigError(TEXT[c["language"]]["bad_minutes"])
+            c["refresh_minutes"] = int(minutes)
+            if f.get("refresh_mode", "interval" if not c["refresh_times"] else "times") == "times":
+                # blank rows are fine (the form always shows one); cap what we look at
+                picked = [v.strip()[:20] for v in f.getlist("refresh_time")[:40] if v.strip()]
+                if not picked:
+                    raise cfgmod.ConfigError(TEXT[c["language"]]["need_a_time"])
+                c["refresh_times"] = cfgmod.clean_times(picked)
+            else:
+                c["refresh_times"] = []
             c["quiet_hours"] = {"start": f.get("quiet_start", ""), "end": f.get("quiet_end", "")}
             c["display"]["rotate"] = int(f.get("rotate") or 0)
             c["contact"] = f.get("contact", "").strip()

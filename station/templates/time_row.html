@@ -1,0 +1,4 @@
+<div class="time-row">
+  <input type="time" name="refresh_time" value="{{ hhmm }}" aria-label="{{ t.time_label }}">
+  <button type="button" class="icon-btn" aria-label="{{ t.remove_time }}" hx-on:click="this.closest('.time-row').remove()">&times;</button>
+</div>

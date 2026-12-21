@@ -143,3 +143,48 @@ def test_password(env):
     import base64
     ok = {"Authorization": "Basic " + base64.b64encode(b"x:hemligt").decode()}
     assert client.get("/", headers=ok).status_code == 200
+
+
+def _settings(**over):
+    data = {"layout": "overview", "night_mode": "auto", "language": "sv", "refresh_minutes": "15",
+            "quiet_start": "", "quiet_end": "", "rotate": "0", "contact": ""}
+    data.update(over)
+    return data
+
+
+def test_settings_at_these_times(env):
+    st, nm, client = env
+    data = _settings(refresh_mode="times")
+    data["refresh_time"] = ["12:00", "", "4:00", "09:00"]
+    client.post("/settings", data=data, headers=H)
+    assert st.load_config()["refresh_times"] == ["04:00", "09:00", "12:00"]
+    page = client.get("/").get_data(as_text=True)
+    assert page.count('name="refresh_time"') == 3 and 'value="09:00"' in page
+    assert 'value="times" checked' in page
+    # back to "every N minutes" clears the list
+    client.post("/settings", data=_settings(refresh_mode="interval", refresh_minutes="30"), headers=H)
+    cfg = st.load_config()
+    assert cfg["refresh_times"] == [] and cfg["refresh_minutes"] == 30
+
+
+@pytest.mark.parametrize("times", [[], [""], ["25:00"], ["12:00", "12:02"], ["<b>x</b>"],
+                                   ["%02d:00" % h for h in range(13)]])
+def test_bad_times_are_refused_and_nothing_is_saved(env, times):
+    st, nm, client = env
+    data = _settings(refresh_mode="times", refresh_time=times)
+    r = client.post("/settings", data=data, headers=H, follow_redirects=True)
+    assert st.load_config()["refresh_times"] == []
+    assert "<b>x</b>" not in r.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("minutes", ["4", "0", "-30", "1441", "abc", "9" * 5000])
+def test_bad_minutes_are_refused(env, minutes):
+    st, nm, client = env
+    client.post("/settings", data=_settings(refresh_minutes=minutes), headers=H)
+    assert st.load_config()["refresh_minutes"] == 15
+
+
+def test_time_row_fragment(env):
+    st, nm, client = env
+    r = client.get("/settings/time-row")
+    assert r.status_code == 200 and 'type="time"' in r.get_data(as_text=True)
