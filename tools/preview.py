@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Render every layout/theme from sample data into docs/, no network or panel needed."""
+import copy
 import dataclasses
 import os
 import sys
@@ -41,14 +42,18 @@ fc2 = base.make_forecast(loc2, "yr", [colder(p) for p in yr.parse(samples.yr_pay
 # 14 and 22. The night frames are what night_mode "on" draws: at set times "auto" always gives
 # the light theme, so the dark preview is passed night=True explicitly.
 CHECKS = [dtime(4), dtime(9), dtime(12), dtime(14), dtime(22)]
+# The compare frames show rain today in the first place, so the raindrop row is visible;
+# the other layouts keep the plain sample.
+fc_rain = copy.deepcopy(fc)
+next(d for d in fc_rain.days if d.date == datetime(2026, 10, 19).date()).precip_mm = 5.4
 for layout in render.LAYOUTS:
     for night, hour, nxt in ((False, 14, 22), (True, 22, 4)):
         now = datetime(2026, 10, 19, hour, 0, tzinfo=tz)
-        fc.fetched = fc2.fetched = now
+        fc.fetched = fc2.fetched = fc_rain.fetched = now
         nxt = datetime(2026, 10, 19 if nxt > hour else 20, nxt, 0, tzinfo=tz)
-        img = render.render(fc, loc, now, tz, layout=layout, night=night, next_check=nxt,
-                            check_times=CHECKS, clock_tz=tz,
-                            second=(fc2, loc2))
+        shown = fc_rain if layout == "compare" else fc
+        img = render.render(shown, loc, now, tz, layout=layout, night=night, next_check=nxt,
+                            check_times=CHECKS, clock_tz=tz, second=(fc2, loc2))
         out = os.path.join(ROOT, "docs", "preview-%s-%s.png" % (layout, "night" if night else "day"))
         img.save(out)
         print(out)

@@ -44,7 +44,8 @@ are looking at, and the next one in your list (after the last place it wraps
 round to the first). Each place gets its own band with its name, the
 temperature now, today's high and low with the wind and rain, and the next
 five days. There is no hourly strip. The top line shows the date and when
-the forecast was fetched. If the two were fetched at different times, it shows the older.
+the forecast was fetched. If the two were fetched at different times, it
+shows the older.
 
 - **A and B** move the pair along your list. With places Stockholm, Luleå and
   a third, A turns "Stockholm + Luleå" into "Luleå + the third".
