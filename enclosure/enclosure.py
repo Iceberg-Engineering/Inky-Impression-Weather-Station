@@ -503,6 +503,8 @@ def stand(p: Params):
     L = p.outer_h / 2 + p.pocket_out[2] - 2.0
     c = (0.0, base_t)                                     # station's back-bottom corner
     front = (c[0] - D * n[0], c[1] - D * n[1])           # front-bottom corner
+    # the lip guides the pegs: resting on it puts them 0.3 mm below the entry holes' centre;
+    # above about 5.8 mm printed pegs no longer clear the holes
     lip_h, lip_t = 5.7, 3.0
     lip_out = (front[0] - lip_t * n[0], front[1] - lip_t * n[1])
     top_in = (c[0] + L * u[0], c[1] + L * u[1])
@@ -561,8 +563,8 @@ def cable_hook(p: Params):
     bump = (cq.Workplane("XY").workplane(offset=0.0).center(0, -6.0).circle(3.0).extrude(-1.2)
             .faces("<Z").chamfer(0.8))
     # peg: neck through the back plate, head behind it. Like the stand's pegs but with head r 3.7
-    # (the stand's are 3.2): only 0.4 mm play in the 4.1 mm entry hole; the printed hook fits, so
-    # it is left as it is
+    # (the stand's are 3.2): only 0.4 mm play in the 4.1 mm entry hole. Left as it is because the
+    # hook from the 2026-11-04 print has not been reported as a problem; if it won't go in, use 3.2
     neck = cq.Workplane("XY").circle(1.85).extrude(-(p.back_t + 0.4))
     head = (cq.Workplane("XY").workplane(offset=-(p.back_t + 0.4)).circle(3.7).extrude(-2.0)
             .faces("<Z").chamfer(0.6))

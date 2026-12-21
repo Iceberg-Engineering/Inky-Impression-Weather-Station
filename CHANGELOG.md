@@ -38,9 +38,9 @@ Impression.
   last resort.
 - A 3D-printable **enclosure** with a desk stand and a cable hook. The
   Raspberry Pi sits in a pocket on the back under a screw-on cap, and the USB
-  cable plugs in straight through it. Wall hanging is not possible. To mount the station, rest its bottom edge on
-  the stand's front lip, slide it straight in onto the pegs and let it drop
-  into the slots.
+  cable plugs in straight through it. Wall hanging is not possible. The
+  station rests on the stand's front lip and slides onto its pegs. The fit
+  of the reworked stand is checked in CAD only until it is printed.
 - **Assembly instructions** now say which way the Raspberry Pi goes on the
   display: flat side out, USB ports pointing down.
 
