@@ -126,17 +126,16 @@ def check_note(check_times, next_check, lang, count=None):
     return "%s %s" % (s["may_change"], " · ".join(names))
 
 
-def forecast_note(forecast, tz, lang, short=False, today=None):
-    """"Updated 09:00", or "Offline · updated 09:00" for old data (short: "Updated 09:00",
-    "Offline · 09:00"). Data fetched on an earlier day than `today` gets the weekday
-    too: "Offline · updated Sun 12:07"."""
+def forecast_note(forecast, tz, lang, today=None):
+    """"Updated 09:00", or "Offline · updated 09:00" for old data. Data fetched on an
+    earlier day than `today` gets the weekday too: "Offline · updated Sun 12:07"."""
     s = strings(lang)
     fetched = forecast.fetched.astimezone(tz)
     when = fetched.strftime("%H:%M")
     if today is not None and fetched.date() != today:
         when = "%s %s" % (s["days"][fetched.weekday()], when)
     key = "forecast_offline" if forecast.stale else "forecast_from"
-    return s[key + ("_short" if short else "")] % when
+    return s[key] % when
 
 
 def _fit_note(c, check_times, next_check, lang, room):
@@ -178,16 +177,11 @@ def _header(c, location, now, lang, forecast, error, next_check=None, check_time
     elif forecast is None:
         note = _fit_note(c, check_times, next_check, lang, WIDTH - 32)
     else:
-        # the whole list; else the times from the next one on, as many as fit; else the
-        # left note in its short form
-        for short in (False, True):
-            left = forecast_note(forecast, ctz, lang, short, today)
-            room = WIDTH - 32 - c.width(left, 20, True) - 24
-            note = _fit_note(c, check_times, next_check, lang, room)
-            if note:
-                break
-        else:
-            note = check_note(check_times, next_check, lang, 1)
+        # the whole list; else the times from the next one on, as many as fit; else one
+        left = forecast_note(forecast, ctz, lang, today)
+        room = WIDTH - 32 - c.width(left, 20, True) - 24
+        note = (_fit_note(c, check_times, next_check, lang, room)
+                or check_note(check_times, next_check, lang, 1))
     date_w = c.width(date_text, 34, True)
     # with a second line the name must clear it (descenders), so it is a little smaller
     size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24,

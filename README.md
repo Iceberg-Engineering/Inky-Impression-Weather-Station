@@ -79,7 +79,7 @@ Restarts, reboots and power cuts do not redraw a screen that is known and
 unchanged.
 
 **Interval mode.** At each interval the station builds the new picture and
-compares it with the one on the panel. If every pixel is the same, nothing is
+compares it with the one on the panel. If there is no visible change, nothing is
 drawn and the screen does not flash. A button press, "refresh now", a
 dashboard save, a change of rotation or saturation, and the first check after
 a restart always draw. Nothing is written to the SD card for this.
