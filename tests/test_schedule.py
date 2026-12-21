@@ -184,7 +184,7 @@ def test_error_screen_never_replaces_todays_good_picture():
 
 def test_error_screen_still_rolls_the_day_and_replaces_setup():
     assert schedule.noticeable_change(summary(), error_summary(NOW + timedelta(days=1))) == "new day"
-    assert schedule.noticeable_change(schedule.other_screen("setup"), error_summary())
+    assert schedule.noticeable_change(schedule.other_screen("setup"), error_summary()) is None
     assert schedule.noticeable_change(None, error_summary())
     assert schedule.noticeable_change(error_summary(), error_summary()) is None
 
@@ -240,25 +240,27 @@ def test_failed_save_leaves_nothing_behind(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-# --- the hotspot rule -------------------------------------------------------
-FORECAST_SHOWN = {"v": 1, "screen": "forecast", "days": {}}
-ERROR_SHOWN = {"v": 1, "screen": "forecast", "warn": "error"}
-SETUP_SHOWN = {"v": 1, "screen": "setup"}
-HS = {"ssid": "S"}
-
-
-@pytest.mark.parametrize("quiet,hotspot,shown,expected", [
-    (False, HS, FORECAST_SHOWN, False),   # a unit with a forecast keeps it through an outage
-    (False, None, FORECAST_SHOWN, False),
-    (False, HS, ERROR_SHOWN, True),       # a new unit needs the setup steps
-    (False, HS, SETUP_SHOWN, False),
-    (False, None, SETUP_SHOWN, True),     # the WiFi is fixed: take the steps away
-    (True, None, SETUP_SHOWN, False),     # but not in quiet hours
-    (True, HS, ERROR_SHOWN, False),
-    (False, HS, None, False),
+# --- a panel without a forecast ---------------------------------------------
+@pytest.mark.parametrize("shown,rank", [
+    (None, 0), ({"v": 0}, 0), ("x", 0),
+    ({"v": 1, "screen": "forecast", "warn": "error"}, 1),
+    ({"v": 1, "screen": "setup"}, 2),
+    ({"v": 1, "screen": "forecast", "days": {}}, 3),
+    ({"v": 1, "screen": "info"}, 3),
 ])
-def test_hotspot_rule(quiet, hotspot, shown, expected):
-    assert schedule.hotspot_check_now(quiet, hotspot, shown) is expected
+def test_panel_rank(shown, rank):
+    assert schedule.panel_rank(shown) == rank
+
+
+def test_a_panel_without_a_forecast_only_moves_on():
+    err, setup = error_summary(), schedule.other_screen("setup")
+    assert schedule.noticeable_change(err, setup)            # error -> setup steps: once
+    assert schedule.noticeable_change(setup, err) is None    # never back
+    assert schedule.noticeable_change(setup, setup) is None
+    assert schedule.noticeable_change(err, err) is None
+    assert schedule.noticeable_change(setup, summary())      # towards a forecast: yes
+    assert schedule.noticeable_change(err, summary())
+    assert schedule.noticeable_change(None, err)             # a blank panel gets something
 
 
 # --- the theme --------------------------------------------------------------
@@ -288,7 +290,11 @@ def test_header_wording_and_fallback():
     assert render.check_note(times, at(12), "sv") == "Kan ändras kl 04 · 09 · 12 · 14 · 22"
     assert render.check_note(times, at(12), "en") == "May change at 04 · 09 · 12 · 14 · 22"
     assert render.check_note([t(9), t(12, 30)], at(12), "en") == "May change at 09 · 12:30"
-    assert render.check_note(times, at(12), "en", short=True) == "May change at 12"
+    # a list that does not fit starts at the next time, never a single bare number
+    assert render.check_note(times, at(12), "en", 2) == "May change at 12 · 14"
+    assert render.check_note([t(4), t(12, 15), t(14), t(18, 45)], at(12, 15), "sv", 3) \
+        == "Kan ändras kl 12:15 · 14 · 18:45"
+    assert render.check_note(times, at(23), "en", 1) == "May change at 04"   # next is tomorrow's first
 
 
 def test_long_place_names_shrink_and_all_headers_fit():
@@ -337,7 +343,7 @@ def setup(tmp_path, monkeypatch):
         st = appmod.Station(path, NullDisplay(), state_dir=str(tmp_path / "state"))
         st.fetch_delay = 0
         st.clock_ok = lambda: True
-        st._hotspot_looked = -1e9
+        st._looked = -1e9
         return st
     return make, path, tmp_path, box, calls
 
@@ -418,7 +424,7 @@ def test_nothing_happens_between_check_times(setup):
     st = make()
     step(st, now_at(11, 0))
     n = len(calls)
-    st.shown = None
+    st.shown = dict(st.shown, date="2000-01-01")          # it would draw if it checked
     assert not step(st, now_at(11, 30)) and len(calls) == n
 
 
@@ -464,7 +470,7 @@ def test_wifi_outage_and_hotspot_flapping_cost_no_redraw(setup):
     hs = {"ssid": "S", "password": "p", "url": "u"}
     box["fail"] = True
     for minute, spot in ((0, hs), (1, None), (2, hs), (3, None)):
-        st._hotspot_looked = -1e9
+        st._looked = -1e9
         assert not step(st, now_at(16, minute), spot)
     assert len(st.display.frames) == 1
     # even at a check time the forecast stays (with its offline notice, which is no change)
@@ -472,28 +478,62 @@ def test_wifi_outage_and_hotspot_flapping_cost_no_redraw(setup):
     assert len(st.display.frames) == 1
 
 
-def test_a_new_unit_gets_the_setup_steps_and_loses_them_again(setup):
+def test_a_new_unit_gets_the_setup_steps_once_and_then_the_forecast(setup):
     make, path, tmp, box, calls = setup
     box["fail"] = True
     st = make()
     hs = {"ssid": "S", "password": "p", "url": "u"}
     assert step(st, now_at(10, 0))                         # no forecast, no network: error screen
     assert st.shown["warn"] == "error"
+    st._looked = -1e9
     assert step(st, now_at(10, 1), hs)                     # the hotspot comes up: setup steps
     assert st.shown["screen"] == "setup"
-    assert not step(st, now_at(10, 2), hs)                 # and stay
-    st._hotspot_looked = -1e9
+    for minute in range(2, 40):                            # the hotspot comes and goes: no change
+        st._looked = -1e9
+        assert not step(st, now_at(10, minute), hs if minute % 12 < 10 else None)
+    assert len(st.display.frames) == 2
     box["fail"] = False
-    assert step(st, now_at(10, 5), None)                   # WiFi fixed: forecast back at once
+    st._looked = -1e9
+    assert step(st, now_at(10, 45), None)                  # a forecast can be fetched: show it
     assert st.shown["screen"] == "forecast" and "days" in st.shown
 
 
-def test_quiet_hours_hold_back_the_setup_steps_going_away(setup):
+def test_a_unit_out_of_wifi_range_redraws_at_most_twice_a_day(setup):
+    make, path, tmp, box, calls = setup
+    box["fail"] = True
+    st = make()
+    hs = {"ssid": "S", "password": "p", "url": "u"}
+    base_t = now_at(0, 0)
+    for minute in range(0, 24 * 60):                       # netwatch: 10 minutes up, 2 down
+        t = base_t + timedelta(minutes=minute)
+        st.cycle(st.load_config(), t, hs if minute % 12 < 10 else None, False)
+        st._looked = -1e9 if minute % 5 == 0 else st._looked
+    assert len(st.display.frames) <= 2
+
+
+def test_wifi_fix_with_one_failed_fetch_costs_one_redraw(setup):
+    make, path, tmp, box, calls = setup
+    box["fail"] = True
+    st = make()
+    hs = {"ssid": "S", "password": "p", "url": "u"}
+    step(st, now_at(10, 0), hs)
+    assert st.shown["screen"] == "setup"
+    drawn_before = len(st.display.frames)
+    box["fail"] = True                                     # WiFi fixed, but the first fetch fails
+    st._looked = -1e9
+    assert not step(st, now_at(10, 10), None)
+    box["fail"] = False                                    # five minutes later it works
+    assert not step(st, now_at(10, 12), None)              # (not looking yet)
+    st._looked -= appmod.LOOK_EVERY
+    assert step(st, now_at(10, 15), None)
+    assert len(st.display.frames) == drawn_before + 1 and "days" in st.shown
+
+
+def test_quiet_hours_hold_back_the_look_for_a_forecast(setup):
     make, path, tmp, box, calls = setup
     st = make()
     st.shown = schedule.other_screen("setup")
-    st._times, st._primed, st.next_check = st.upcoming_check and schedule.parse_times(
-        config.load(path)["refresh_times"]), True, now_at(22)
+    st._looked = -1e9
     cfg = config.load(path)
     cfg["quiet_hours"] = {"start": "09:00", "end": "11:00"}
     assert not st.cycle(cfg, now_at(10, 0), None, False)
@@ -551,24 +591,6 @@ def test_info_clock_label():
     plain = render.render_info(info, cfg, NOW, "x")
     labelled = render.render_info(info, cfg, NOW, "x", drawn=True)
     assert plain.tobytes() != labelled.tobytes()
-
-
-def test_waiting_for_the_clock(setup):
-    make, path, tmp, box, calls = setup
-    st = make()
-    step(st, now_at(15, 50))
-    st.clock_ok = lambda: False
-    n = len(st.display.frames)
-    st.shown = None                                  # it would draw if it checked
-    assert not step(st, now_at(22, 0)) and len(st.display.frames) == n
-    assert st.next_check == now_at(22)               # and it tries again, not skipped
-    st.clock_ok = lambda: True
-    assert step(st, now_at(22, 1))
-    # an unknown screen at start does not wait
-    (tmp / "state" / "screen.json").unlink()
-    fresh = make()
-    fresh.clock_ok = lambda: False
-    assert step(fresh, now_at(22, 5))
 
 
 def test_clock_ok_gives_up_waiting(monkeypatch):
@@ -637,3 +659,251 @@ def test_header_has_no_clock_in_set_times_mode(setup):
     assert a.tobytes() == b.tobytes()
     cfg["refresh_times"] = []
     assert st.frame(cfg, now_at(15, 50)).tobytes() != st.frame(cfg, now_at(15, 51)).tobytes()
+
+
+# --- the clock after a boot (no battery clock on the Pi) ---------------------
+class Clock:
+    """A wall clock and a monotonic clock that can be told apart, to fake an NTP jump."""
+    def __init__(self, wall):
+        self.wall, self.mono = wall.timestamp(), 5000.0
+
+    def advance(self, seconds):
+        self.wall += seconds
+        self.mono += seconds
+
+    def time(self):
+        return self.wall
+
+    def monotonic(self):
+        return self.mono
+
+    def sleep(self, s):
+        self.advance(s)
+
+    def now(self):
+        return datetime.fromtimestamp(self.wall, TZ)
+
+
+@pytest.fixture
+def clk(setup, monkeypatch, tmp_path):
+    make, path, tmp, box, calls = setup
+    sync = tmp_path / "timesync"
+    sync.mkdir()
+    monkeypatch.setattr(appmod, "SYNC_DIR", str(sync))
+    monkeypatch.setattr(appmod, "SYNC_FILE", str(sync / "synchronized"))
+
+    class Env:
+        pass
+    e = Env()
+    e.make, e.path, e.tmp, e.box, e.calls = make, path, tmp, box, calls
+    e.sync = sync / "synchronized"
+    e.new_clock = lambda wall: _install(monkeypatch, wall)
+
+    def boot():
+        st = make()
+        del st.clock_ok            # the real gate, not the test shortcut
+        st.started = appmod.time.monotonic()
+        return st
+    e.boot = boot
+    return e
+
+
+def _install(monkeypatch, wall):
+    c = Clock(wall)
+    monkeypatch.setattr(appmod, "time", c)
+    return c
+
+
+def run_for(st, c, seconds, every=60):
+    """Run the loop body every `every` seconds of fake time; returns the draw times."""
+    drawn = []
+    end = c.wall + seconds
+    while c.wall < end:
+        before = len(st.display.frames)
+        cfg = st.load_config()
+        st.cycle(cfg, c.now(), None, False)
+        if len(st.display.frames) > before:
+            drawn.append(c.now().strftime("%d %H:%M"))
+        c.advance(every)
+    return drawn
+
+
+def prepare_known_state(clk, monkeypatch, wall):
+    """A station that ran, drew and wrote its state; returns nothing, the file stays."""
+    c = clk.new_clock(wall)
+    st = clk.make()
+    st.cycle(st.load_config(), c.now(), None, False)
+    assert len(st.display.frames) == 1
+
+
+def test_clock_days_behind_with_a_known_screen_does_not_flash(clk, monkeypatch):
+    prepare_known_state(clk, monkeypatch, datetime(2026, 10, 19, 15, 50, tzinfo=TZ))
+    c = clk.new_clock(datetime(2026, 10, 19, 15, 55, tzinfo=TZ))     # fake-hwclock: days old
+    st = clk.boot()
+    assert run_for(st, c, 300) == []                       # waiting: no schedule, no draw
+    assert st.next_check is None
+    real = datetime(2026, 10, 22, 13, 0, tzinfo=TZ)
+    c.wall = real.timestamp()                              # NTP sets the clock
+    clk.sync.write_text("")
+    drawn = run_for(st, c, 3600)
+    assert st.next_check == datetime(2026, 10, 22, 14, 0, tzinfo=TZ)
+    assert drawn == []                                     # no flash at the jump
+    assert run_for(st, c, 7200)[0].startswith("22 14:")    # the new day shows at the next real check
+
+
+def test_clock_days_behind_with_an_unknown_screen_draws_once_when_right(clk, monkeypatch):
+    c = clk.new_clock(datetime(2026, 10, 19, 15, 55, tzinfo=TZ))
+    st = clk.boot()
+    assert run_for(st, c, 600) == []
+    c.wall = datetime(2026, 10, 22, 13, 0, tzinfo=TZ).timestamp()
+    clk.sync.write_text("")
+    assert run_for(st, c, 1800) == ["22 13:00"]
+
+
+def test_unknown_screen_draws_after_the_give_up_and_a_late_jump_costs_nothing(clk, monkeypatch):
+    c = clk.new_clock(datetime(2026, 10, 19, 15, 55, tzinfo=TZ))
+    st = clk.boot()
+    drawn = run_for(st, c, appmod.CLOCK_WAIT + 300)        # NTP never answers
+    assert len(drawn) == 1
+    c.wall = datetime(2026, 10, 22, 13, 0, tzinfo=TZ).timestamp()   # ... and then it does
+    assert run_for(st, c, 600) == []
+    assert st.next_check == datetime(2026, 10, 22, 14, 0, tzinfo=TZ)
+
+
+def test_clock_ahead_then_back_keeps_the_checks(clk, monkeypatch):
+    prepare_known_state(clk, monkeypatch, datetime(2026, 10, 19, 9, 5, tzinfo=TZ))
+    c = clk.new_clock(datetime(2026, 10, 19, 15, 30, tzinfo=TZ))     # the clock is ahead
+    st = clk.boot()
+    assert run_for(st, c, 300) == []
+    c.wall = datetime(2026, 10, 19, 10, 0, tzinfo=TZ).timestamp()    # jumps back to the real time
+    clk.sync.write_text("")
+    run_for(st, c, 60)
+    assert st.next_check == datetime(2026, 10, 19, 12, 0, tzinfo=TZ)
+    run_for(st, c, 2 * 3600 + 600)
+    assert st.next_check == datetime(2026, 10, 19, 14, 0, tzinfo=TZ)  # 12:00 was not lost
+
+
+def test_clock_set_while_running_only_moves_the_schedule(clk, monkeypatch):
+    prepare_known_state(clk, monkeypatch, datetime(2026, 10, 19, 15, 50, tzinfo=TZ))
+    c = clk.new_clock(datetime(2026, 10, 19, 15, 55, tzinfo=TZ))
+    monkeypatch.setattr(appmod.os.path, "isdir", lambda p: False)    # some other NTP: trusted at once
+    st = clk.boot()
+    run_for(st, c, 300)
+    assert st.next_check == datetime(2026, 10, 19, 22, 0, tzinfo=TZ)
+    c.wall = datetime(2026, 10, 22, 13, 0, tzinfo=TZ).timestamp()
+    assert run_for(st, c, 300) == []
+    assert st.next_check == datetime(2026, 10, 22, 14, 0, tzinfo=TZ)
+
+
+def test_setup_steps_may_draw_before_the_clock_is_known(clk, monkeypatch):
+    clk.box["fail"] = True
+    c = clk.new_clock(datetime(2026, 10, 19, 15, 55, tzinfo=TZ))
+    st = clk.boot()
+    hs = {"ssid": "S", "password": "p", "url": "u"}
+    st.cycle(st.load_config(), c.now(), hs, False)
+    assert st.shown["screen"] == "setup" and st.next_check is None
+
+
+# --- dashboard saves, the fetch delay and the loop --------------------------
+def test_a_save_that_changes_the_listed_times_redraws_and_recomputes(setup):
+    make, path, tmp, box, calls = setup
+    cfg = config.load(path)
+    cfg["quiet_hours"] = {"start": "11:00", "end": "15:00"}
+    config.save(cfg, path)
+    st = make()
+    step(st, now_at(10, 0))
+    assert st.next_check == now_at(22)                     # 12:00 and 14:00 are in quiet hours
+    cfg["quiet_hours"] = {"start": "", "end": ""}
+    config.save(cfg, path)
+    st.press("check")
+    assert step(st, now_at(10, 35), forced=True)           # the header lists more times now
+    assert st.next_check == now_at(12)
+    assert st.shown["id"][6] == ["04:00", "09:00", "12:00", "14:00", "22:00"]
+
+
+def test_the_fetch_delay_is_skipped_by_a_dashboard_save_and_re_checked_after(setup):
+    make, path, tmp, box, calls = setup
+    st = make()
+    step(st, now_at(15, 50))
+    waits = []
+    st.wake.wait = lambda t=None: waits.append(t) or False
+    st.fetch_delay = 240
+    st.cycle(st.load_config(), now_at(22, 0), None, False)
+    assert waits == [240]
+    waits.clear()
+    cfg = st.load_config()
+    st.press("check")
+    st.apply_actions(cfg)
+    st.cycle(cfg, now_at(22, 5), None, True)
+    assert waits == []                                     # a "check" press does not wait
+
+
+def test_a_delayed_check_that_slides_into_quiet_hours_or_past_midnight_is_skipped(setup, monkeypatch):
+    make, path, tmp, box, calls = setup
+    cfg = config.load(path)
+    cfg["refresh_times"] = ["09:00", "21:58", "23:58"]
+    cfg["quiet_hours"] = {"start": "22:00", "end": "06:00"}
+    config.save(cfg, path)
+    st = make()
+    step(st, now_at(15, 0))
+    st.shown = dict(st.shown, date="2000-01-01")           # a check would draw
+    c = Clock(now_at(21, 58))
+    monkeypatch.setattr(appmod, "time", c)
+    st.fetch_delay = 240
+    st.wake.wait = lambda t=None: c.advance(t) or False
+    n = len(st.display.frames)
+    assert not st.cycle(st.load_config(), now_at(21, 58), None, False)   # 22:02 is quiet
+    assert len(st.display.frames) == n and st.next_check == now_at(9, day=20)
+    # across midnight
+    cfg["quiet_hours"] = {"start": "", "end": ""}
+    config.save(cfg, path)
+    st.press("check")
+    step(st, now_at(23, 0), forced=True)
+    st.shown = dict(st.shown, date="2000-01-01")
+    st.next_check = now_at(23, 58)
+    c.wall = now_at(23, 58).timestamp()
+    st.fetch_delay = 300
+    n = len(st.display.frames)
+    assert not st.cycle(st.load_config(), now_at(23, 58), None, False)    # 00:03 is a new day
+    assert len(st.display.frames) == n and st.next_check == now_at(9, day=20)
+
+
+def test_the_fetch_delay_seed_prefers_the_machine_id(monkeypatch, tmp_path):
+    ident = tmp_path / "machine-id"
+    ident.write_text("abc123\n")
+    real_open = open
+    monkeypatch.setattr("builtins.open", lambda f, *a, **k: real_open(str(ident) if f == "/etc/machine-id" else f, *a, **k))
+    assert appmod.unit_seed() == "abc123"
+    monkeypatch.setattr("builtins.open", lambda f, *a, **k: (_ for _ in ()).throw(OSError()))
+    assert appmod.unit_seed()      # the host name
+
+
+def test_a_config_that_will_not_load_keeps_the_last_good_one(setup):
+    make, path, tmp, box, calls = setup
+    st = make()
+    good = st._load_for_loop()
+    with open(path, "w") as fh:
+        fh.write("{ not json")
+    assert st._load_for_loop() == good
+    fresh = make()
+    with pytest.raises(ValueError):
+        fresh._load_for_loop()                             # the first load may fail hard
+
+
+def test_quiet_hours_use_the_same_parser_as_the_config_check():
+    cfg = {"quiet_hours": {"start": "22:00", "end": "06:00"}}
+    assert appmod.in_quiet_hours(cfg, at(23)) and appmod.in_quiet_hours(cfg, at(5, 59))
+    assert not appmod.in_quiet_hours(cfg, at(6)) and not appmod.in_quiet_hours(cfg, at(12))
+
+
+def test_waits_are_measured_in_real_time_across_the_spring_clock_change(setup):
+    make, path, tmp, box, calls = setup
+    st = make()
+    cfg = st.load_config()
+    before = datetime(2027, 3, 28, 1, 30, tzinfo=TZ)
+    st.next_check = datetime(2027, 3, 28, 4, 0, tzinfo=TZ)   # 2 h 30 min of wall time, 1 h 30 real
+    assert st.sleep_for(cfg, before) == 60
+    st.next_check = before + timedelta(seconds=30)
+    assert st.sleep_for(cfg, before) == 30
+    assert schedule.next_check(TIMES, datetime(2027, 3, 28, 1, 59, tzinfo=TZ)) \
+        == datetime(2027, 3, 28, 4, 0, tzinfo=TZ)
