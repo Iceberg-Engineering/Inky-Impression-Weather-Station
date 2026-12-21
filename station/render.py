@@ -332,10 +332,13 @@ def compare_days(forecast, today):
 
 
 def _max_min(c, x, y, day, size):
-    """Today's max and min (theme roles tmax and tmin) side by side from `x`."""
+    """Today's max and min (theme roles tmax and tmin) side by side from `x`.
+    Returns the x where the text ends."""
     a, b = _deg(day.tmax), _deg(day.tmin)
     c.text((x, y), a, size, role="tmax", bold=True, anchor="lm")
-    c.text((x + c.width(a, size, True) + 10, y), b, size, role="tmin", bold=True, anchor="lm")
+    end = x + c.width(a, size, True) + 10
+    c.text((end, y), b, size, role="tmin", bold=True, anchor="lm")
+    return end + c.width(b, size, True)
 
 
 def _cut_to_fit(c, value, size, room, bold=True):
@@ -381,7 +384,20 @@ def layout_compare(c, bands, now, tz, lang, night):
         c.text((124, y0 + 112), _deg(cur.temp), 64, bold=True, anchor="lm")
         td = next((d for d in forecast.days if d.date == today), None)
         if td:
-            _max_min(c, 16, y0 + 178, td, 28)
+            end = _max_min(c, 16, y0 + 178, td, 28)
+            if td.precip_mm and _mm(td.precip_mm):
+                # right under the big temperature, left-aligned with it: the only free
+                # strip between it (ink ends y0+145) and the high/low row (ink starts
+                # y0+168): 5 px each side
+                c.text((124, y0 + 156), _mm(td.precip_mm), 24, role="rain", bold=True,
+                       anchor="lm")
+        else:
+            end = 16
+        if cur.wind_speed is not None:
+            # after the high and low, measured from them, on the same row
+            c.icon((end + 28, y0 + 178), "strong-wind", 28, "fg")
+            c.text((end + 48, y0 + 178), "%d m/s" % round(cur.wind_speed), 28, bold=True,
+                   anchor="lm")
         c.vline(290, int(y0 + 14), int(y0 + band_h - 12))
         for i, d in enumerate(compare_days(forecast, today)):
             cx = 300 + col * i + col / 2

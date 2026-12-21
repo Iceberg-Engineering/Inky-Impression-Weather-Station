@@ -42,9 +42,9 @@ network and your tailnet. Set `dashboard.password` in the config to require one.
 "Jämför" shows two places on one screen, one above the other: the place you
 are looking at, and the next one in your list (after the last place it wraps
 round to the first). Each place gets its own band with its name, the
-temperature now, today's high and low, and the next five days. There is no
-hourly strip and no wind. The top line shows the date and when the forecast
-was fetched. If the two were fetched at different times, it shows the older.
+temperature now, today's high and low with the wind and rain, and the next
+five days. There is no hourly strip. The top line shows the date and when
+the forecast was fetched. If the two were fetched at different times, it shows the older.
 
 - **A and B** move the pair along your list. With places Stockholm, Luleå and
   a third, A turns "Stockholm + Luleå" into "Luleå + the third".
