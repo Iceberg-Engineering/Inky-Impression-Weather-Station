@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """Parametric enclosure for the Inky Impression 7.3" + Raspberry Pi Zero 2 W.
 
-Three printed parts:
+Printed parts:
   bezel  front frame; the panel drops in from the back, glass against the bezel
-  back   rear shell: holds the Pi, presses the board into the bezel, has
-         flexure buttons over the board's rear buttons, keyholes for wall
-         hanging and for the stand, vents and a USB cable slot
+  back   rear shell: presses the board into the bezel, has flexure buttons
+         over the board's rear buttons, keyholes and vents; an opening in the
+         back plate lets the Pi Zero (35 mm above the board) through
+  pocket_cap  box on the back plate over that opening; has the straight
+         micro-USB plug opening; M3 screws from behind into two inserts
   stand  desk stand that hooks into the lower keyholes, 15° lean
 
-Hardware: 4× M3 heat-set inserts (M3 × 5.7, 4.0 mm hole) in the bezel and
-4× M3×25 socket-head screws from the back.
+Hardware: 6× M3 heat-set inserts (M3 × 5.7, 4.0 mm hole): 4 in the bezel and 2 in the
+back plate for the cap; 4× M3×25 socket-head screws from the back (bezel) and
+2× M3×8 (cap).
+
+Assembly of the Pi side: plug the USB cable into the Pi first, hold the cable out, fit the
+back over the Pi (the plate's slot lets the plug and its cable through), screw the back to the
+bezel, then slide the cap on from behind over the plug (its notch is open to the rim) and
+fasten it with the two M3×8 screws.
 
 Coordinates: X across, Y up, Z from the front face (0) towards the back.
 Everything that depends on the board is in BOARD below; measure your board
@@ -58,8 +66,31 @@ class Board:
     # On the right seen from the back (the left edge seen from the front) - to confirm.
     buttons: tuple = tuple((174.2 / 2 - 3.5, 28.65 + 24.4 * k - 123.3 / 2) for k in (3, 2, 1, 0))  # A..D
     button_h: float = 5.4      # measured, board surface to button top
-    # Pi Zero on its header: board surface to its highest point, SD card included. Measured.
-    pi_h: float = 20.0
+    # Pi Zero 2 W on its header, mounted flat side out, ports pointing down. Everything here
+    # was measured on the owner's unit 2026-12-21 (after rework on the header), seen from the
+    # BACK, from the edges of the Inky board (PCBA), with the USB cable plugged in. The SD end
+    # is on the RIGHT seen from the back. The Pi Zero 2 W drawing (RP-008358: 65 × 30 mm,
+    # ports at 12.4, 41.4 and 54 mm from the mini-HDMI end) is only a cross-check. Read
+    # strictly, flat side out puts the SD end on the left seen from the back and the data
+    # port at 49.6 mm; the owner's observation (SD on the right) would give 46.6 mm. The
+    # direct measurement (47.5) lies between, so the plug is centred on it, and the opening
+    # and the check's envelope dummy are widened to cover both (pi_plug_alt_x).
+    pi_h: float = 35.0          # board surface to the top of the pin header (highest point)
+    pi_left: float = 23.0       # envelope left edge, from the board's left edge
+    pi_right: float = 91.0      # envelope right edge (the 65 mm board ends ~3 mm before it,
+                                # at 88; the extra is the SD card sticking out on the right)
+    pi_top: float = 20.0        # Pi top edge, from the board's top edge
+    pi_bottom: float = 50.0     # Pi bottom edge (the ports), from the board's top edge; 20-50 is
+                                # the 30 mm board, the 50-62 mm beyond it is only the USB cable
+    # the plug in the middle port: body edges from the board's left edge, outer face above the
+    # back of the PCB, and its thickness. Heights are about +-1.5 mm, positions +-1 mm.
+    pi_plug_x0: float = 43.0
+    pi_plug_x1: float = 52.0
+    pi_plug_top: float = 30.0
+    pi_plug_t: float = 5.0
+    pi_plug_ztol: float = 1.5
+    pi_plug_xtol: float = 1.0
+    pi_plug_alt_x: tuple = (46.6, 49.6)   # centres the drawing could mean (see above)
 
 
 @dataclass
@@ -71,7 +102,7 @@ class Params:
     end_wall: float = 3.0       # top/bottom walls
     corner_r: float = 4.0
     bezel_depth: float = 10.0   # bezel ends here; back shell starts
-    back_depth: float = 22.0    # room behind the board for the Pi Zero on its header
+    back_depth: float = 22.0    # shell depth behind the bezel; the Pi's pocket goes further
     back_t: float = 2.4         # back plate thickness
     insert_d: float = 4.0       # heat-set insert hole
     insert_depth: float = 6.5
@@ -86,13 +117,36 @@ class Params:
     tab_t: float = 1.2
     plunger_d: float = 4.5
     plunger_gap: float = 0.6    # free travel before the plunger touches the switch
-    # USB cable exit: a keyhole notch at the bottom edge of the back plate, seen from the
-    # BACK. It sits outside the stand (which covers the middle 70 mm) so the cable runs
-    # straight out behind; inside there is ~90 mm between the Pi's socket and the floor
-    # for the plug and the bend. The cable snaps through the narrow neck into the round hole.
-    cable_x: float = -55.0
-    cable_d: float = 6.5        # round hole, for cables up to ~6 mm
-    cable_neck: float = 4.8
+    # Pi pocket on the back plate (the Pi is 35 mm above the board, deeper than the shell).
+    pocket_clear: float = 1.5   # clearance around the Pi, all sides and behind it
+    pocket_wall: float = 3.0    # cap wall; the inner lip_t of it continues into the plate opening
+    pocket_roof: float = 2.4    # cap ceiling
+    lip_t: float = 1.2          # lip that keys the cap into the plate opening
+    lip_fit: float = 0.3        # clearance per side between lip and opening
+    ear_reach: float = 9.0      # screw ears beside the cap (left and right), 45° gusset below
+    ear_w: float = 14.0
+    ear_t: float = 2.4
+    boss_d: float = 8.0         # insert boss on the inside of the back plate
+    boss_len: float = 7.0
+    # straight micro-USB plug opening in the cap's bottom wall, open to the cap's rim (so it
+    # needs no bridge). Sized for a plug up to plug_w x plug_h plus play and the measuring
+    # uncertainty; the same envelope is the plug dummy in the collision check.
+    plug_w: float = 11.0
+    plug_h: float = 7.0
+    plug_play: float = 1.0
+    # rigid plug body from the port mouth, plugged in, incl. the taper: measured 21 mm on the
+    # owner's unit, + 2 mm margin (the cable bends away after it)
+    plug_len: float = 21.0 + 2.0
+    plug_gap: float = 0.6       # the stand keeps this far from the plug envelope
+    # wall keyhole outline (see back())
+    key_r: float = 4.1          # round entry hole
+    key_slot_w: float = 4.2
+    key_slot_h: float = 9.0     # slot above the entry hole's centre line, 4.5 mm of it above
+    key_skip_margin: float = 0.5
+    # lower keyholes (the stand's pegs), centre of the entry hole, y from the plate centre.
+    # 25 mm below the centre keeps >= min_web of plate between them and the plug slot.
+    stand_key_y: float = -25.0
+    min_web: float = 4.0
 
     # derived ---------------------------------------------------------------
     @property
@@ -122,6 +176,107 @@ class Params:
     @property
     def total_depth(self):
         return self.bezel_depth + self.back_depth
+
+    # Pi pocket, in model coordinates (+x right seen from the back, y up) -------------
+    @property
+    def pi_x(self):
+        b = self.board
+        return (-b.pcb_w / 2 + b.pi_left, -b.pcb_w / 2 + b.pi_right)
+
+    @property
+    def pi_y(self):
+        b = self.board
+        return (b.pcb_h / 2 - b.pi_bottom, b.pcb_h / 2 - b.pi_top)
+
+    @property
+    def pocket_in(self):
+        """Inner x0, x1, y0, y1 of the pocket."""
+        c = self.pocket_clear
+        return (self.pi_x[0] - c, self.pi_x[1] + c, self.pi_y[0] - c, self.pi_y[1] + c)
+
+    @property
+    def pocket_out(self):
+        x0, x1, y0, y1 = self.pocket_in
+        w = self.pocket_wall
+        return (x0 - w, x1 + w, y0 - w, y1 + w)
+
+    @property
+    def pocket_in_z(self):
+        """Inner ceiling of the pocket: the Pi's highest point plus clearance."""
+        return self.pcb_back_z + self.board.pi_h + self.pocket_clear
+
+    @property
+    def pocket_top_z(self):
+        return self.pocket_in_z + self.pocket_roof
+
+    @property
+    def opening(self):
+        """The back plate's opening for the Pi and the cap's lip: x0, x1, y0, y1."""
+        x0, x1, y0, y1 = self.pocket_in
+        m = self.lip_t + self.lip_fit
+        return (x0 - m, x1 + m, y0 - m, y1 + m)
+
+    def ear_screws(self):
+        """Screw positions of the cap's two ears (left, right)."""
+        ox0, ox1, oy0, oy1 = self.pocket_out
+        y = (oy0 + oy1) / 2
+        return [(ox0 - self.ear_reach / 2, y), (ox1 + self.ear_reach / 2, y)]
+
+    @property
+    def usb_x(self):
+        """Centre of the plug in the middle (micro-USB data) port, measured on the owner's unit."""
+        b = self.board
+        return -b.pcb_w / 2 + (b.pi_plug_x0 + b.pi_plug_x1) / 2
+
+    @property
+    def plug_nom_w(self):
+        return self.board.pi_plug_x1 - self.board.pi_plug_x0
+
+    @property
+    def plug_centres(self):
+        """Range of plug centres to cover, mm from the board's left edge: the measurement
+        +-pi_plug_xtol and the drawing's two readings."""
+        b = self.board
+        c = (b.pi_plug_x0 + b.pi_plug_x1) / 2
+        return (min(c - b.pi_plug_xtol, *b.pi_plug_alt_x), max(c + b.pi_plug_xtol, *b.pi_plug_alt_x))
+
+    @property
+    def env_x(self):
+        """Model x of the plug envelope (largest plug at the extreme centres)."""
+        lo, hi = self.plug_centres
+        return (-self.board.pcb_w / 2 + lo - self.plug_w / 2, -self.board.pcb_w / 2 + hi + self.plug_w / 2)
+
+    @property
+    def usb_x0(self):
+        return self.env_x[0] - self.plug_play
+
+    @property
+    def usb_x1(self):
+        return self.env_x[1] + self.plug_play
+
+    @property
+    def usb_w(self):
+        """Opening width: the envelope plus play both sides."""
+        return self.usb_x1 - self.usb_x0
+
+    @property
+    def usb_cx(self):
+        return (self.usb_x0 + self.usb_x1) / 2
+
+    @property
+    def usb_h(self):
+        return self.plug_h + 2 * self.plug_play + 2 * self.board.pi_plug_ztol
+
+    @property
+    def usb_z(self):
+        """Model z of the plug's centre (outer face pi_plug_top above the back of the PCB)."""
+        b = self.board
+        return self.pcb_back_z + b.pi_plug_top - b.pi_plug_t / 2
+
+    @property
+    def plug_y_end(self):
+        """Lower end of the plug body, from the port mouth."""
+        return self.pi_y[0] - self.plug_len
 
     @property
     def wall_key_y(self):
@@ -229,15 +384,42 @@ def back(p: Params):
                    .circle(p.plunger_d / 2).extrude(z1 - p.tab_t - tip_z + 0.01))
         shell = shell.union(plunger)
 
+    # opening for the Pi and the cap's lip, and two insert bosses for the cap's screws
+    ox0, ox1, oy0, oy1 = p.pocket_out
+    ax0, ax1, ay0, ay1 = p.opening
+    for (bx, by) in p.ear_screws():
+        shell = shell.union(cq.Workplane("XY").workplane(offset=plate_in - p.boss_len)
+                            .center(bx, by).circle(p.boss_d / 2).extrude(p.boss_len + 0.01))
+    shell = shell.cut(cq.Workplane("XY").workplane(offset=plate_in - 0.5)
+                      .center((ax0 + ax1) / 2, (ay0 + ay1) / 2)
+                      .rect(ax1 - ax0, ay1 - ay0).extrude(p.back_t + 1.0))
+    # the plug's outer face is only ~3 mm above the plate's face, so its lower half passes
+    # through the plate's level: a slot continues the opening downwards, as long as the plug
+    # body and as wide as the cap's plug opening, so the cap goes on and off over the plug
+    sy0, sy1 = p.plug_y_end - 0.5, ay0 + 0.5
+    shell = shell.cut(cq.Workplane("XY").workplane(offset=plate_in - 0.5)
+                      .center(p.usb_cx, (sy0 + sy1) / 2).rect(p.usb_w, sy1 - sy0)
+                      .extrude(p.back_t + 1.0))
+    # heat-set M3 inserts go in from the outside, before the cap is screwed on
+    shell = shell.cut(cq.Workplane("XY").workplane(offset=z1 - p.insert_depth)
+                      .pushPoints(p.ear_screws()).circle(p.insert_d / 2).extrude(p.insert_depth + 0.01))
+
     # keyholes: upper pair for the wall, lower pair for the stand. The slot runs
-    # upwards from the entry hole, so the station drops down onto screw or peg.
-    for (kx, ky, span) in ((0, p.wall_key_y, 100.0), (0, -20.0, 60.0)):
+    # upwards from the entry hole, so the station drops down onto screw or peg. A keyhole
+    # that would land under the Pi's cap is left out (the upper left one).
+    for (kx, ky, span) in ((0, p.wall_key_y, 100.0), (0, p.stand_key_y, 60.0)):
         for sx in (-1, 1):
             cx = kx + sx * span / 2
+            m = p.key_skip_margin
+            under_cap = (ox0 - p.ear_reach - p.key_r < cx < ox1 + p.ear_reach + p.key_r
+                         and oy0 - m < ky + p.key_slot_h and ky - p.key_r < oy1 + m)
+            if under_cap:
+                continue
             key = (cq.Workplane("XY").workplane(offset=plate_in - 0.01)
-                   .center(cx, ky).circle(4.1).extrude(p.back_t + 0.02)
+                   .center(cx, ky).circle(p.key_r).extrude(p.back_t + 0.02)
                    .union(cq.Workplane("XY").workplane(offset=plate_in - 0.01)
-                          .center(cx, ky + 4.5).rect(4.2, 9.0).extrude(p.back_t + 0.02)))
+                          .center(cx, ky + p.key_slot_h / 2).rect(p.key_slot_w, p.key_slot_h)
+                          .extrude(p.back_t + 0.02)))
             shell = shell.cut(key)
 
     # vents in the top and bottom walls, long axis along Z so they print without bridges
@@ -247,15 +429,6 @@ def back(p: Params):
             x = i * 9.0
             shell = shell.cut(cq.Workplane("XY").workplane(offset=z0 + 6)
                               .center(x, y).rect(2.2, p.end_wall + 0.2).extrude(p.back_depth - 10))
-    # USB cable exit at the bottom of the back plate
-    hole_y = -p.pocket_h / 2 + p.cable_d / 2 + 0.5
-    neck_len = hole_y + p.outer_h / 2
-    shell = shell.cut(cq.Workplane("XY").workplane(offset=plate_in - 0.01)
-                      .center(p.cable_x, hole_y).circle(p.cable_d / 2).extrude(p.back_t + 0.02))
-    shell = shell.cut(cq.Workplane("XY").workplane(offset=plate_in - 0.01)
-                      .center(p.cable_x, hole_y - neck_len / 2 - 0.1)
-                      .rect(p.cable_neck, neck_len + 0.2).extrude(p.back_t + 0.02))
-
     # labels beside the buttons (towards the middle), debossed into the outside
     # face; text on an XY plane reads correctly when seen from +Z, i.e. from behind
     for label, (x, y) in zip("ABCD", pts):
@@ -264,6 +437,53 @@ def back(p: Params):
         shell = shell.cut(cq.Workplane("XY").workplane(offset=z1 - 0.4).center(lx, y)
                           .text(label, 6, 0.41, kind="bold", halign="center", valign="center"))
     return shell
+
+
+def pocket_cap(p: Params):
+    """The Pi's cap: a box on the back plate's outside face, over the opening. A lip keys
+    into the opening (0.3 mm clearance per side), two ears take M3 × 8 screws from behind
+    into inserts in the back plate. The bottom wall has the straight micro-USB plug
+    opening, a notch open to the cap's rim (the lip is cut there too), so it needs no
+    bridge. Printed ceiling down, no supports: the walls and the lip are vertical, each
+    ear is a flange on a 45° gusset. The gusset is bored out from below to a flat ring
+    for the screw head; that 7 mm bore has a 0.3 mm sacrificial skin as its roof (bridged,
+    then pierced by the 3.4 mm drill or the screw), so the 3.4 mm hole above it needs no
+    bridge of its own."""
+    z1 = p.total_depth
+    ox0, ox1, oy0, oy1 = p.pocket_out
+    ix0, ix1, iy0, iy1 = p.pocket_in
+    ymid = (oy0 + oy1) / 2
+    body = (cq.Workplane("XY").workplane(offset=z1).center((ox0 + ox1) / 2, ymid)
+            .rect(ox1 - ox0, oy1 - oy0).extrude(p.pocket_top_z - z1)
+            .faces(">Z").edges().chamfer(0.8))
+    lip_z = z1 - p.back_t + 0.2
+    lx0, lx1, ly0, ly1 = ix0 - p.lip_t, ix1 + p.lip_t, iy0 - p.lip_t, iy1 + p.lip_t
+    lip = (cq.Workplane("XY").workplane(offset=lip_z).center((lx0 + lx1) / 2, (ly0 + ly1) / 2)
+           .rect(lx1 - lx0, ly1 - ly0).extrude(z1 - lip_z + 0.01))
+    body = body.union(lip)
+    # ears: flange on the plate, 45° gusset up the wall, spot-face for the screw head
+    r, t = p.ear_reach, p.ear_t
+    for sx, wx in ((-1, ox0), (1, ox1)):
+        wedge = (cq.Workplane("XZ").workplane(offset=-(ymid + p.ear_w / 2))
+                 .polyline([(wx, z1), (wx + sx * r, z1), (wx + sx * r, z1 + t), (wx, z1 + t + r)])
+                 .close().extrude(p.ear_w))
+        body = body.union(wedge)
+    for (bx, by) in p.ear_screws():
+        skin = 0.3
+        body = body.cut(cq.Workplane("XY").workplane(offset=z1 - 0.1).center(bx, by)
+                        .circle(1.7).extrude(t - skin + 0.1))
+        body = body.cut(cq.Workplane("XY").workplane(offset=z1 + t).center(bx, by)
+                        .circle(3.5).extrude(r + 1))
+    # cavity (through the lip)
+    body = body.cut(cq.Workplane("XY").workplane(offset=lip_z - 0.1).center((ix0 + ix1) / 2, (iy0 + iy1) / 2)
+                    .rect(ix1 - ix0, iy1 - iy0).extrude(p.pocket_in_z - lip_z + 0.1))
+    # straight micro-USB plug opening in the bottom wall (and lip), centred on the plug, from
+    # below the lip up to plug_h + play + tolerance above the plug's lower edge
+    z_lo = lip_z - 1.0
+    z_hi = p.usb_z + p.usb_h / 2
+    usb = (cq.Workplane("XY").workplane(offset=z_lo).center(p.usb_cx, (oy0 + iy0) / 2)
+           .rect(p.usb_w, iy0 - oy0 + 0.02).extrude(z_hi - z_lo))
+    return body.cut(usb)
 
 
 def stand(p: Params):
@@ -276,7 +496,10 @@ def stand(p: Params):
     u = (math.sin(th), math.cos(th))     # up along the station's back face
     n = (math.cos(th), -math.sin(th))    # out of the back face
     D = p.total_depth
-    base_t, width, L, plate_t = 5.0, 70.0, 75.0, 4.0
+    base_t, width, plate_t = 5.0, 70.0, 4.0
+    # the back plate stops 2 mm short of the cap's bottom wall (u = distance up the back from
+    # the bottom edge); the plug's channel is cut in build()
+    L = p.outer_h / 2 + p.pocket_out[2] - 2.0
     c = (0.0, base_t)                                     # station's back-bottom corner
     front = (c[0] - D * n[0], c[1] - D * n[1])           # front-bottom corner
     lip_h, lip_t = 8.0, 3.0
@@ -298,9 +521,8 @@ def stand(p: Params):
     part = base.union(ledge).union(lip).union(lip_foot).union(plate)
     for z in (-half, -3.0, half - 6):
         part = part.union(prism([(c[0] + plate_t * n[0], base_t), top_out, (foot, base_t)], z, 6))
-
-    # pegs: keyhole entry is 20 mm below the centre, slot 6 mm up from there
-    peg_s = p.outer_h / 2 - 20.0 + 6.0
+    # pegs: slot 6 mm up from the keyhole's entry hole
+    peg_s = p.outer_h / 2 + p.stand_key_y + 6.0
     for zx in (-30.0, 30.0):
         o = cq.Vector(c[0] + peg_s * u[0], c[1] + peg_s * u[1], zx)
         plane = cq.Plane(origin=o, xDir=(0, 0, 1), normal=(-n[0], -n[1], 0))
@@ -313,7 +535,8 @@ def stand(p: Params):
 
 
 def cable_hook(p: Params):
-    """Clip-in hook for winding spare cable, one per upper keyhole (print two).
+    """Clip-in hook for winding spare cable (print one: only the upper right keyhole, seen from
+    the back, is free; the upper left one is under the Pi's cap).
 
     Modelled in the station's back-plate frame for one keyhole at x = 0: the clip's
     plate lies on the back (z = 0 there, +z outwards) with its peg locked at the top
@@ -349,10 +572,37 @@ def cable_hook(p: Params):
     return plate.union(bump).union(neck).union(head).union(prof)
 
 
-def hooks_on_station(p: Params):
-    """Both hooks in the station's frame, locked in the upper keyholes."""
+def usb_plug(p: Params, envelope=False):
+    """Dummy micro-USB plug body, from the Pi's port mouth through the cap's wall and straight
+    down (check only). Nominal: the owner's measured plug (9 × 5 mm at the measured place).
+    Envelope: the largest plug the opening is meant for (plug_w × plug_h) at the extreme
+    centres (the measurement +-pi_plug_xtol and the drawing's readings) and +-pi_plug_ztol in z."""
+    b = p.board
+    w = p.env_x[1] - p.env_x[0] if envelope else p.plug_nom_w
+    cx = (p.env_x[0] + p.env_x[1]) / 2 if envelope else p.usb_x
+    h = p.plug_h + 2 * b.pi_plug_ztol if envelope else b.pi_plug_t
+    y0 = p.pi_y[0]
+    return (cq.Workplane("XY").workplane(offset=p.usb_z - h / 2)
+            .center(cx, (y0 + p.plug_y_end) / 2)
+            .rect(w, y0 - p.plug_y_end).extrude(h)).val()
+
+
+def stand_channel(p: Params):
+    """What the stand must leave free: the plug envelope plus plug_gap, from the back plate's
+    face outwards (the stand's pegs are inside, so they are untouched)."""
+    w = p.env_x[1] - p.env_x[0] + 2 * p.plug_gap
+    y1, y0 = p.pocket_out[2], p.plug_y_end - p.plug_gap
     z1 = p.total_depth
-    return [cable_hook(p).val().translate((sx * 50.0, p.wall_key_y + 6.0, z1)) for sx in (-1, 1)]
+    box = (cq.Workplane("XY").workplane(offset=z1).center(sum(p.env_x) / 2, (y0 + y1) / 2)
+           .rect(w, y1 - y0).extrude(30.0)).val()
+    return to_stand(box, p)
+
+
+def hooks_on_station(p: Params):
+    """The hook in the station's frame, locked in the upper right keyhole (seen from the back).
+    The upper left keyhole lies under the Pi's cap, so only one hook fits."""
+    z1 = p.total_depth
+    return [cable_hook(p).val().translate((50.0, p.wall_key_y + 6.0, z1))]
 
 
 def dummy_board(p: Params):
@@ -366,24 +616,31 @@ def dummy_board(p: Params):
              .rect(b.glass_w, b.glass_h).extrude(b.glass_t))
     keys = (cq.Workplane("XY").workplane(offset=p.pcb_back_z).pushPoints(list(b.buttons))
             .rect(6, 6).extrude(b.button_h))
-    # Pi Zero 2 W (65 × 30) on its header, its highest point pi_h above the board
-    pi = (cq.Workplane("XY").workplane(offset=p.pcb_back_z + b.pi_h - 4.4).rect(65, 30)
-          .extrude(4.4))
+    # Pi Zero 2 W on its header, its highest point pi_h above the board. Modelled as a slab
+    # over the whole measured outline (incl. the SD card), a conservative envelope.
+    px0, px1 = p.pi_x
+    py0, py1 = p.pi_y
+    pi = (cq.Workplane("XY").workplane(offset=p.pcb_back_z + b.pi_h - 4.4)
+          .center((px0 + px1) / 2, (py0 + py1) / 2).rect(px1 - px0, py1 - py0).extrude(4.4))
     return pcb.union(glass).union(keys).union(pi)
 
 
 def build(p=None):
     p = p or Params()
-    return {"bezel": bezel(p), "back": back(p), "stand": stand(p), "cable_hook": cable_hook(p)}, p
+    return {"bezel": bezel(p), "back": back(p), "pocket_cap": pocket_cap(p),
+            "stand": stand(p).cut(stand_channel(p)), "cable_hook": cable_hook(p)}, p
 
 
 def export(parts, p):
     os.makedirs(OUT, exist_ok=True)
     for name, wp in parts.items():
         shape = wp.val()
-        # print orientation: bezel face down as modelled; back flipped onto its back plate
-        if name == "back":
+        # print orientation: bezel face down as modelled; back flipped onto its back plate, cap onto its ceiling
+        if name == "back":  # outer face on the bed
             shape = shape.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, p.total_depth))
+        if name == "pocket_cap":  # ceiling on the bed, open side up
+            shape = shape.rotate((0, 0, 0), (1, 0, 0), 180)
+            shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
         if name == "cable_hook":  # on its side, so the hook profile is the layer shape
             shape = shape.rotate((0, 0, 0), (0, 1, 0), 90)
             shape = shape.translate((0, 0, -shape.BoundingBox().zmin))
@@ -395,27 +652,35 @@ def export(parts, p):
                                                            shape.Volume() / 1000))
 
 
-def station_on_stand(parts, p, extra=()):
-    """Bezel and back (and any `extra` shapes) placed on the stand, in its coordinates."""
-    th = p.lean_deg
+def to_stand(sh, p):
+    """A shape in the station's frame -> the stand's frame: back-bottom corner to the origin,
+    Y up the face, Z (depth) along the back-face normal, X across becomes the extrude axis
+    (the stand's z is the station's -x)."""
     D, H = p.total_depth, p.outer_h
-    out = []
-    for sh in [parts["bezel"].val(), parts["back"].val()] + list(extra):
-        # station frame -> stand frame: back-bottom corner to the origin, Y up the face,
-        # Z (depth) along the back-face normal, X across becomes the extrude axis
-        sh = sh.translate((0, H / 2, -D))
-        sh = sh.rotate((0, 0, 0), (0, 1, 0), 90)  # (X, Y, Z) -> (Z, Y, -X)
-        sh = sh.rotate((0, 0, 0), (0, 0, 1), -th).translate((0, 5.0, 0))
-        out.append(sh)
-    return out
+    sh = sh.translate((0, H / 2, -D))
+    sh = sh.rotate((0, 0, 0), (0, 1, 0), 90)  # (X, Y, Z) -> (Z, Y, -X)
+    return sh.rotate((0, 0, 0), (0, 0, 1), -p.lean_deg).translate((0, 5.0, 0))
+
+
+def station_on_stand(parts, p, extra=()):
+    """Bezel, back and cap (and any `extra` shapes) placed on the stand, in its coordinates."""
+    return [to_stand(sh, p) for sh in
+            [parts["bezel"].val(), parts["back"].val(), parts["pocket_cap"].val()] + list(extra)]
+
+
+def _gap(ax0, ax1, ay0, ay1, bx0, bx1, by0, by1):
+    """Distance between two axis-aligned rectangles (0 if they touch or overlap)."""
+    return math.hypot(max(0.0, bx0 - ax1, ax0 - bx1), max(0.0, by0 - ay1, ay0 - by1))
 
 
 def check(parts, p):
     """Fail loudly if printed parts collide with each other or with the board,
     or if neighbouring button tabs leave too little plate between them."""
     board = dummy_board(p).val()
-    pairs = [("bezel", "back"), ("bezel", "board"), ("back", "board")]
-    solids = {"bezel": parts["bezel"].val(), "back": parts["back"].val(), "board": board}
+    pairs = [("bezel", "back"), ("bezel", "board"), ("back", "board"), ("cap", "back"),
+             ("cap", "bezel"), ("cap", "board")]
+    solids = {"bezel": parts["bezel"].val(), "back": parts["back"].val(),
+              "cap": parts["pocket_cap"].val(), "board": board}
     bad = []
     for a, b in pairs:
         v = solids[a].intersect(solids[b]).Volume()
@@ -423,19 +688,32 @@ def check(parts, p):
         if v > 0.01:
             bad.append((a, b, v))
     hooks = hooks_on_station(p)
+    plugs = {"plug": usb_plug(p), "plug+": usb_plug(p, envelope=True)}
+    for pn, plug in plugs.items():
+        for name in ("back", "cap", "bezel", "board"):
+            v = plug.intersect(solids[name]).Volume()
+            print("overlap %-5s / %-5s %8.3f mm³" % (pn, name, v))
+            if v > 0.01:
+                bad.append((pn, name, v))
     for i, h in enumerate(hooks):
-        for name in ("back", "board"):
+        for name in ("back", "board", "cap"):
             v = h.intersect(solids[name]).Volume()
             print("overlap hook%d / %-5s %8.3f mm³" % (i + 1, name, v))
             if v > 0.01:
                 bad.append(("hook%d" % (i + 1), name, v))
     st = parts["stand"].val()
-    for i, h in enumerate(station_on_stand(parts, p, extra=hooks)[2:]):
+    on_stand = station_on_stand(parts, p, extra=hooks + list(plugs.values()))
+    for pn, sh in zip(plugs, on_stand[-len(plugs):]):
+        v = st.intersect(sh).Volume()
+        print("overlap stand / %-5s %8.3f mm³" % (pn, v))
+        if v > 0.01:
+            bad.append(("stand", pn, v))
+    for i, h in enumerate(on_stand[3:3 + len(hooks)]):
         v = st.intersect(h).Volume()
         print("overlap stand / hook%d %8.3f mm³" % (i + 1, v))
         if v > 0.01:
             bad.append(("stand", "hook%d" % (i + 1), v))
-    for sh, name in zip(station_on_stand(parts, p), ("bezel", "back")):
+    for sh, name in zip(station_on_stand(parts, p), ("bezel", "back", "cap")):
         v = st.intersect(sh).Volume()
         print("overlap stand / %-5s %8.3f mm³" % (name, v))
         if v > 0.01:
@@ -450,10 +728,35 @@ def check(parts, p):
         bad.append(("plunger", "off its tab", shift))
     if web < 2:
         bad.append(("buttons", "too close for tab_h", web))
-    if abs(p.cable_x) < 35.0 + p.cable_d:  # the stand is 70 mm wide
-        bad.append(("cable", "exit behind the stand", p.cable_x))
-    head_room = p.total_depth - p.back_t - (p.pcb_back_z + p.board.pi_h)
+    head_room = p.pocket_in_z - (p.pcb_back_z + p.board.pi_h)
     print("room behind the Pi: %.1f mm" % head_room)
+    b = p.board
+    print("cap %.1f × %.1f mm, %.1f mm proud of the back" % (
+        p.pocket_out[1] - p.pocket_out[0], p.pocket_out[3] - p.pocket_out[2],
+        p.pocket_top_z - p.total_depth))
+    lo, hi = p.usb_x0 + b.pcb_w / 2, p.usb_x1 + b.pcb_w / 2
+    z_lo_cut = p.total_depth - p.back_t + 0.2 - 1.0
+    print("USB opening %.1f × %.1f mm in the cap wall: x %.1f-%.1f from the board's left edge, "
+          "notch open to the rim (cut from %.1f) up to %.1f above the PCB back (plug envelope "
+          "with play from %.1f); wall's lower outer edge %.1f mm from the board's top" % (
+              p.usb_w, p.usb_h, lo, hi, z_lo_cut - p.pcb_back_z,
+              p.usb_z + p.usb_h / 2 - p.pcb_back_z, p.usb_z - p.usb_h / 2 - p.pcb_back_z,
+              b.pcb_h / 2 - p.pocket_out[2]))
+    # plate between the plug slot and every keyhole (the lower, stand ones and the upper right)
+    sx0, sx1 = p.usb_x0, p.usb_x1
+    sy0, sy1 = p.plug_y_end - 0.5, p.opening[2] + 0.5
+    webs = []
+    for ky in (p.stand_key_y, p.wall_key_y):
+        for kx in (-30.0, 30.0) if ky == p.stand_key_y else (-50.0, 50.0):
+            if ky == p.wall_key_y and kx < 0:
+                continue
+            webs.append(min(_gap(sx0, sx1, sy0, sy1, kx - p.key_slot_w / 2, kx + p.key_slot_w / 2,
+                                 ky, ky + p.key_slot_h),
+                            _gap(sx0, sx1, sy0, sy1, kx, kx, ky, ky) - p.key_r))
+    web_key = min(webs)
+    print("plate between the plug slot and the keyholes: %.1f mm" % web_key)
+    if web_key < p.min_web:
+        bad.append(("slot", "too close to a keyhole", web_key))
     if bad or head_room < 1:
         raise SystemExit("interference: %s" % bad)
 
