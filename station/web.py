@@ -6,6 +6,7 @@ directly and reuse its forecast cache for the preview.
 import hmac
 import io
 import logging
+import re
 import secrets
 import threading
 import time
@@ -62,7 +63,7 @@ TEXT = {
         "connect_now": "Anslut direkt", "add_network": "Lägg till nätverk",
         "switching": "Byter till %s. Om det misslyckas kommer installationsnätverket tillbaka om två minuter.",
         "system": "System", "hostname": "Värdnamn", "remote": "Fjärrhjälp (Tailscale)",
-        "not_connected": "inte ansluten", "version": "Version", "saved": "Sparat.",
+        "not_connected": "inte ansluten", "version": "Version", "saved": "Sparat.", "close": "Stäng",
         "setup_banner": "Stationen saknar WiFi. Välj ett nätverk nedan.",
         "confirm_delete": "Ta bort?",
         "now_showing": "Visas nu", "updated": "Uppdaterad %s", "not_drawn": "Inte uppritad än",
@@ -96,7 +97,7 @@ TEXT = {
         "connect_now": "Connect now", "add_network": "Add network",
         "switching": "Switching to %s. If that fails, the setup network comes back in two minutes.",
         "system": "System", "hostname": "Hostname", "remote": "Remote help (Tailscale)",
-        "not_connected": "not connected", "version": "Version", "saved": "Saved.",
+        "not_connected": "not connected", "version": "Version", "saved": "Saved.", "close": "Close",
         "setup_banner": "The station has no WiFi. Pick a network below.",
         "confirm_delete": "Delete?",
         "now_showing": "Showing now", "updated": "Updated %s", "not_drawn": "Not drawn yet",
@@ -141,7 +142,9 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
         # place, layout, language, check times…) and otherwise leaves the panel alone
         station.press("refresh" if redraw else "check")
         flash(message or TEXT[cfg()["language"]]["saved"])
-        return redirect(url_for("index") + (request.form.get("anchor") or ""))
+        anchor = request.form.get("anchor") or ""
+        # only a plain #section: anything else would let a form send the browser elsewhere
+        return redirect(url_for("index") + (anchor if re.fullmatch(r"#[a-z-]+", anchor) else ""))
 
     @app.before_request
     def guard():
@@ -299,7 +302,7 @@ def create_app(station, wifi_run=wifi.nmcli, geocoder=geocode):
             station.update_config(change)
         except (cfgmod.ConfigError, ValueError) as exc:
             flash(str(exc), "display")   # shown inside the display card
-            return redirect(url_for("index") + "#display")
+            return redirect(url_for("index") + "#display-error")
         # a turned screen is a different picture everywhere: redraw it now, in full
         after = cfg()["display"]
         return changed(redraw=any(before.get(k) != after.get(k) for k in ("rotate", "saturation")))
