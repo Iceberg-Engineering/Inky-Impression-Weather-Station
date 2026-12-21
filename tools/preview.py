@@ -15,10 +15,13 @@ from tests import samples  # noqa: E402
 tz = ZoneInfo("Europe/Stockholm")
 loc = {"name": "Stockholm", "lat": 59.3293, "lon": 18.0686, "provider": "yr"}
 fc = base.make_forecast(loc, "yr", yr.parse(samples.yr_payload()), False, tz)
+fc.fetched = datetime(2026, 10, 19, 14, 0, tzinfo=tz)  # a fixed "updated" time keeps the PNGs stable
 for layout in render.LAYOUTS:
     for night, hour in ((False, 15), (True, 21)):
         now = datetime(2026, 10, 19, hour, 45, tzinfo=tz)
-        img = render.render(fc, loc, now, tz, layout=layout, night=night)
+        # set-times header: "updated 14:00 · next possible refresh 22:00", no clock
+        nxt = datetime(2026, 10, 19, 22, 0, tzinfo=tz)
+        img = render.render(fc, loc, now, tz, layout=layout, night=night, next_check=nxt)
         out = os.path.join(ROOT, "docs", "preview-%s-%s.png" % (layout, "night" if night else "day"))
         img.save(out)
         print(out)
