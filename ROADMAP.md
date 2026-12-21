@@ -16,7 +16,7 @@ Update the status column when an item merges. One PR per item.
 | 7 | Release `v2.0.0` | planned | none | Breaking: OpenWeather and the old scripts removed. |
 | 8 | Pin the WiFi MAC (`cloned-mac-address permanent`) in `wifi.add()` and `add-wifi.sh` | planned | none | Needed for routers with MAC allow lists. |
 | 9 | Pre-handover setup for the remote unit (Tailscale, WiFi, spare SD card, dashboard password, contact) | planned | none | Mostly owner actions, guided by README. |
-| 10 | Low-flash redraws: set times, change rule, partial refresh | in progress | to be filled in | Plan: `docs/plans/2026-12-20-low-flash.md`. Needs `inky>=2.7.1`; owner confirms on the Pi. |
+| 10 | Low-flash redraws: set times, change rule, partial refresh | in review | #7 | Plan: `docs/plans/2026-12-20-low-flash.md`. Needs `inky>=2.7.1`; owner confirms on the Pi. |
 
 ## Round 2
 
