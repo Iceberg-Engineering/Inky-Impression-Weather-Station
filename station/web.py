@@ -47,7 +47,7 @@ def capture_events():
 TEXT = {
     "sv": {
         "title": "Väderstation", "screen": "Skärmen", "refresh": "Uppdatera skärmen nu",
-        "refresh_note": "Skärmen ritas om på ungefär 30 sekunder.",
+        "refresh_note": "Skärmen ritas om nu. Den blinkar i ungefär två minuter.",
         "locations": "Platser", "show": "Visa", "showing": "Visas", "up": "Upp", "down": "Ner",
         "delete": "Ta bort", "search": "Sök plats", "search_hint": "t.ex. Sundsvall",
         "add": "Lägg till", "name": "Namn", "lat": "Latitud", "lon": "Longitud",
@@ -81,7 +81,7 @@ TEXT = {
     },
     "en": {
         "title": "Weather station", "screen": "Screen", "refresh": "Refresh the screen now",
-        "refresh_note": "The screen redraws in about 30 seconds.",
+        "refresh_note": "The screen redraws now. It flashes for about two minutes.",
         "locations": "Locations", "show": "Show", "showing": "Showing", "up": "Up", "down": "Down",
         "delete": "Delete", "search": "Find a place", "search_hint": "e.g. Sundsvall",
         "add": "Add", "name": "Name", "lat": "Latitude", "lon": "Longitude",
