@@ -103,37 +103,66 @@ def _day_name(d, lang, today):
     return s["days"][d.weekday()]
 
 
-def _header(c, location, now, lang, forecast, error, next_check=None):
+def _hour_label(t):
+    """"04" for a time on the hour, "04:30" for one with minutes."""
+    return t.strftime("%H") if t.minute == 0 else t.strftime("%H:%M")
+
+
+def check_note(check_times, next_check, lang, short=False):
+    """"May change at 04 · 09 · 12": when the screen can change (honest: it often won't)."""
+    s = strings(lang)
+    if short or not check_times:
+        return "%s %s" % (s["may_change"], _hour_label(next_check))
+    return "%s %s" % (s["may_change"], " · ".join(_hour_label(t) for t in check_times))
+
+
+def forecast_note(forecast, tz, lang):
+    """"Forecast from 09:00", or "Offline · forecast from 09:00" for old data."""
+    s = strings(lang)
+    when = forecast.fetched.astimezone(tz).strftime("%H:%M")
+    return (s["forecast_offline"] if forecast.stale else s["forecast_from"]) % when
+
+
+def _fit_name(c, name, room):
+    """The place name, at the largest size from 40 down to 26 px that fits in `room` px."""
+    for size in range(40, 25, -2):
+        if c.width(name, size, True) <= room:
+            return size
+    return 26
+
+
+def _header(c, location, now, lang, forecast, error, next_check=None, check_times=None,
+            clock_tz=None):
     """Date and place. With `next_check` (set-times mode) there is no clock, since a
-    ticking clock would make every frame differ: the right side says when the forecast
-    was fetched and when the screen may next change instead."""
+    ticking clock would make every frame differ. A second line says how old the forecast
+    is, on the left, and when the screen may next change, on the right."""
     s = strings(lang)
-    y = 34 if next_check is None else 28  # leave room for the second line
-    c.text((16, y), location["name"], 40, bold=True, anchor="lm")
     stamp = "%s %d %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1])
-    warn = s["error"] if error else (s["offline"] if forecast and forecast.stale else None)
-    if next_check is None:
-        c.text((WIDTH - 16, 34), "%s  %s" % (stamp, now.strftime("%H:%M")), 34, bold=True,
-               anchor="rm")
-        if warn:
-            c.text((WIDTH // 2, 62), warn, 18, role="warn", anchor="ms")
-    else:
-        c.text((WIDTH - 16, y), stamp, 34, bold=True, anchor="rm")
-        if warn:
-            c.text((16, 64), warn, 18, role="warn", anchor="ls")
-        c.text((WIDTH - 16, 64), header_note(forecast, next_check, lang), 18, anchor="rs")
-    c.hline(70)
-
-
-def header_note(forecast, next_check, lang):
-    """"Updated 09:00 · next possible refresh 12:00" (either part is left out if unknown)."""
-    s = strings(lang)
-    parts = []
+    set_times = next_check is not None
+    y = 28 if set_times else 34
+    date_text = stamp if set_times else "%s  %s" % (stamp, now.strftime("%H:%M"))
+    date_w = c.width(date_text, 34, True)
+    size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24)
+    c.text((16, y), location["name"], size, bold=True, anchor="lm")
+    c.text((WIDTH - 16, y), date_text, 34, bold=True, anchor="rm")
+    if not set_times:
+        if forecast is None:
+            pass  # the error screen says so itself
+        elif forecast.stale:
+            c.text((WIDTH // 2, 62), s["offline"], 18, role="warn", anchor="ms")
+        c.hline(70)
+        return
     if forecast is not None:
-        parts.append("%s %s" % (s["updated"], forecast.fetched.astimezone(next_check.tzinfo)
-                                .strftime("%H:%M")))
-    parts.append("%s %s" % (s["next_possible"], next_check.strftime("%H:%M")))
-    return " · ".join(parts)
+        left = forecast_note(forecast, clock_tz or now.tzinfo, lang)
+        c.text((16, 63), left, 20, role="warn" if forecast.stale else "fg", bold=True, anchor="ls")
+        room = WIDTH - 16 - 16 - c.width(left, 20, True) - 24
+    else:
+        room = WIDTH - 32
+    note = check_note(check_times, next_check, lang)
+    if c.width(note, 20, True) > room:
+        note = check_note(check_times, next_check, lang, short=True)
+    c.text((WIDTH - 16, 63), note, 20, bold=True, anchor="rs")
+    c.hline(70)
 
 
 def _sun_row(c, xy, location, now, tz, lang):
@@ -258,13 +287,14 @@ LAYOUTS = {"overview": layout_overview, "week": layout_week}
 
 
 def render(forecast, location, now, tz, lang="sv", layout="overview", night=False, error=None,
-           next_check=None):
+           next_check=None, check_times=None, clock_tz=None):
     """Return a PIL image. `forecast` may be None when nothing has ever been fetched.
 
-    `next_check` (an aware datetime) switches the header to set-times mode: no clock,
-    but "updated" and "next possible refresh"."""
+    `next_check` (an aware datetime) switches the header to set-times mode: no clock, but
+    the age of the forecast and the times the screen may change (`check_times`, in
+    `clock_tz`, the station's own time zone)."""
     c = Canvas("night" if night else "day")
-    _header(c, location, now, lang, forecast, error, next_check)
+    _header(c, location, now, lang, forecast, error, next_check, check_times, clock_tz)
     if forecast and forecast.points:
         LAYOUTS.get(layout, layout_overview)(c, forecast, location, now, tz, lang, night)
     else:
@@ -273,12 +303,15 @@ def render(forecast, location, now, tz, lang="sv", layout="overview", night=Fals
     return c.img
 
 
-def render_info(info, cfg, now, version):
+def render_info(info, cfg, now, version, drawn=False):
     """Addresses and status, for helping someone over the phone."""
     s = strings(cfg["language"])
     c = Canvas("day")
     c.text((16, 34), s["info"], 40, bold=True, anchor="lm")
-    c.text((WIDTH - 16, 34), now.strftime("%H:%M"), 34, bold=True, anchor="rm")
+    # the screen is not redrawn every minute in set-times mode, so say when it was drawn
+    clock = now.strftime("%H:%M")
+    c.text((WIDTH - 16, 34), "%s %s" % (s["drawn"], clock) if drawn else clock, 34, bold=True,
+           anchor="rm")
     c.hline(70)
     ts = info.get("tailscale")
     rows = [

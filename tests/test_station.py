@@ -17,7 +17,7 @@ def make_station(tmp_path):
     cfg["locations"] += [{"name": "Kiruna", "lat": 67.85, "lon": 20.22, "provider": "smhi"},
                          {"name": "Lund", "lat": 55.7, "lon": 13.19, "provider": "yr"}]
     config.save(cfg, str(tmp_path / "c.json"))
-    return app.Station(str(tmp_path / "c.json"), NullDisplay())
+    return app.Station(str(tmp_path / "c.json"), NullDisplay(), state_dir=str(tmp_path / "state"))
 
 
 def test_buttons_cycle_locations_and_layout(tmp_path):
