@@ -140,7 +140,7 @@
 
 {%- set active = c.locations[c.active_location] %}
 <section id="screen" class="card hero" aria-label="{{ t.screen }}">
-  <div class="panel"><img src="{{ url_for('preview') }}?v={{ stamp }}" alt="{{ t.screen }}: {{ active.name }}" width="800" height="480">{% if is_preview %}<p class="hint">{{ t.preview }}</p>{% endif %}</div>
+  <div class="panel-col"><div class="panel"><img src="{{ url_for('preview') }}?v={{ stamp }}" alt="{{ t.screen }}: {{ active.name }}" width="800" height="480"></div>{% if is_preview %}<p class="hint">{{ t.preview }}</p>{% endif %}</div>
   <div class="side">
     <h3 style="margin:0">{{ t.now_showing }}</h3>
     <div class="place">{{ active.name }}</div>

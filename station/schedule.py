@@ -27,7 +27,7 @@ TEMP_STEP = 2          # a shown temperature must move this many whole degrees t
 RAIN_SHOWN_HOUR = 0.1  # mm: what the hourly strip prints (render.layout_overview)
 RAIN_SHOWN_DAY = 0.05  # mm: what a day cell prints (render._mm)
 STATE_FILE = "screen.json"
-STATE_VERSION = 1
+STATE_VERSION = 2
 
 
 # --- schedule ---------------------------------------------------------------

@@ -108,7 +108,7 @@ TEXT = {
         "redraw": "When the screen redraws", "every_n": "Every few minutes", "at_times": "At set times",
         "add_time": "Add a time", "remove_time": "Remove %s", "remove_empty": "Remove empty time",
         "time_label": "Time %d",
-        "times_hint": "The screen is only redrawn at these times and only if the weather has changed noticeably. Times inside ”%s” below are skipped.",
+        "times_hint": "The screen is only redrawn at these times and only if the weather has changed noticeably. Times inside “%s” below are skipped.",
         "night_hint": "At set times, Auto always gives a light screen. Choose Always for a dark screen all day.",
         "preview": "Preview",
         "need_a_time": "Choose at least one time.", "bad_minutes": "Minutes must be 5 to 1440.",

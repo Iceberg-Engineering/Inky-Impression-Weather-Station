@@ -84,7 +84,8 @@ h3 { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--muted);
 
 /* hero */
 .hero { flex-direction: row; flex-wrap: wrap; gap: 24px; }
-.hero .panel { flex: 999 1 520px; min-width: 0; background: var(--bezel); border-radius: 16px; padding: 14px; }
+.hero .panel-col { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.hero .panel { min-width: 0; background: var(--bezel); border-radius: 16px; padding: 14px; }
 .hero .panel img { display: block; width: 100%; height: auto; aspect-ratio: 800 / 480;
                    border-radius: 4px; background: #fff; }
 .hero .side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 14px; }
