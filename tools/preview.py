@@ -2,7 +2,7 @@
 """Render every layout/theme from sample data into docs/, no network or panel needed."""
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, time as dtime
 from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,13 +15,16 @@ from tests import samples  # noqa: E402
 tz = ZoneInfo("Europe/Stockholm")
 loc = {"name": "Stockholm", "lat": 59.3293, "lon": 18.0686, "provider": "yr"}
 fc = base.make_forecast(loc, "yr", yr.parse(samples.yr_payload()), False, tz)
-fc.fetched = datetime(2026, 10, 19, 14, 0, tzinfo=tz)  # a fixed "updated" time keeps the PNGs stable
+# Set-times header: the forecast's age and the times the screen may change, no clock.
+# A frame drawn at 16:00 (day) and one at 22:00 (night), at the sample's own times.
+CHECKS = [dtime(4), dtime(9), dtime(12), dtime(16), dtime(22)]
 for layout in render.LAYOUTS:
-    for night, hour in ((False, 15), (True, 21)):
-        now = datetime(2026, 10, 19, hour, 45, tzinfo=tz)
-        # set-times header: "updated 14:00 · next possible refresh 22:00", no clock
-        nxt = datetime(2026, 10, 19, 22, 0, tzinfo=tz)
-        img = render.render(fc, loc, now, tz, layout=layout, night=night, next_check=nxt)
+    for night, hour, nxt in ((False, 16, 22), (True, 22, 4)):
+        now = datetime(2026, 10, 19, hour, 0, tzinfo=tz)
+        fc.fetched = now
+        nxt = datetime(2026, 10, 19 if nxt > hour else 20, nxt, 0, tzinfo=tz)
+        img = render.render(fc, loc, now, tz, layout=layout, night=night, next_check=nxt,
+                            check_times=CHECKS, clock_tz=tz)
         out = os.path.join(ROOT, "docs", "preview-%s-%s.png" % (layout, "night" if night else "day"))
         img.save(out)
         print(out)

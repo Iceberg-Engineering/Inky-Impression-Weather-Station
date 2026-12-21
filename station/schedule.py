@@ -9,7 +9,6 @@ panel, a network or a clock:
 * `next_check`      the next check time after `now`
 * `summarize`       a small, JSON-friendly description of what a forecast screen shows
 * `noticeable_change`  compares the summary on the panel with the one about to be drawn
-* `theme_is_night`  the theme for the hours until the next check
 * `load_state` / `save_state`  the summary of what is on the panel, kept across restarts
 """
 import json
@@ -19,8 +18,7 @@ import tempfile
 from datetime import datetime, time as dtime, timedelta
 
 from . import config as cfgmod
-from .render import _current_point, _days_from, hour_rain, overview_hours
-from .sun import is_daylight
+from .render import _days_from, hour_rain, overview_hours
 from .symbols import icon_for
 
 log = logging.getLogger("station")
@@ -57,28 +55,20 @@ def next_check(times, now, skip=None):
     return None
 
 
-def hotspot_redraw_now(set_times, quiet, hotspot, shown):
-    """Does a change of hotspot state redraw at once? Not in set-times mode (the next check
-    time shows it) and not during quiet hours (it shows when they end)."""
-    return not set_times and not quiet and hotspot != shown
+def hotspot_check_now(quiet, hotspot, shown):
+    """Should a change of hotspot state make the station look at the screen right away?
 
-
-# --- theme ------------------------------------------------------------------
-def theme_is_night(location, now, until=None, step=timedelta(minutes=15)):
-    """True if it is dark for most of the time from `now` until `until` (a day at most).
-
-    With no `until` this is just "is it dark now"."""
-    lat, lon = location["lat"], location["lon"]
-    if until is None or until <= now:
-        return not is_daylight(now, lat, lon)
-    until = min(until, now + timedelta(days=1))
-    dark = total = 0
-    t = now
-    while t < until:
-        total += 1
-        dark += not is_daylight(t, lat, lon)
-        t += step
-    return dark * 2 > total
+    Only when the panel would change for it: the hotspot is up and the panel has no
+    forecast to keep (a new unit needs the setup steps), or the hotspot is gone and the panel
+    still shows the setup steps (the owner just fixed the WiFi). A unit that has a forecast
+    keeps it through a WiFi outage, so the hotspot coming and going costs no redraw. Never
+    during quiet hours."""
+    if quiet or not isinstance(shown, dict):
+        return False
+    on_setup = shown.get("screen") == "setup"
+    if hotspot:
+        return not on_setup and "days" not in shown
+    return on_setup
 
 
 # --- what is shown ----------------------------------------------------------
@@ -86,39 +76,41 @@ def _deg(v):
     return None if v is None else int(round(v))
 
 
+def identity(location, layout, lang):
+    """What makes a screen "this place, this layout, this language"."""
+    return [location["name"], location["lat"], location["lon"], location.get("provider"),
+            layout, lang]
+
+
+def matches_identity(summary, location, layout, lang):
+    return (isinstance(summary, dict) and summary.get("v") == STATE_VERSION
+            and summary.get("screen") == "forecast" and "days" in summary
+            and summary.get("id") == identity(location, layout, lang))
+
+
 def summarize(forecast, location, now, tz, lang, layout, warn=None):
     """Describe a forecast screen by the things a person would notice changing.
 
-    Temperatures are the rounded values the screen prints, symbols are the icons it
-    draws, and rain is a yes/no for "a rain amount is printed here". `warn` is "" for a
-    plain screen, "stale" when the offline notice shows and "error" for the error screen."""
-    dark = not is_daylight(now, location["lat"], location["lon"])
+    Day cells: the drawn symbol (day form), the rounded temperatures, and whether a rain
+    amount is printed. The hourly strip only counts for rain starting or stopping. The
+    "now" box is left out on purpose: it follows the time of day, and a redraw for it every
+    time the sun sets would flash the screen for nothing. `warn` is "" for a plain screen,
+    "stale" when the offline notice shows and "error" for the error screen."""
     out = {"v": STATE_VERSION, "screen": "forecast", "date": now.date().isoformat(),
-           "place": [location["name"], location["lat"], location["lon"], location.get("provider")],
-           "layout": layout, "lang": lang, "warn": warn or ""}
+           "id": identity(location, layout, lang), "warn": warn or ""}
     if not forecast or not forecast.points:
         return out
-    cur = _current_point(forecast, now)
-    out["now"] = [icon_for(cur.symbol, dark)[0], _deg(cur.temp)]
     today = now.date()
-    days = {}
     if layout == "week":
         shown = _days_from(forecast, today, 8)
     else:
         shown = _days_from(forecast, today + timedelta(days=1), 7)
-        td = next((d for d in forecast.days if d.date == today), None)
-        if td:
-            out["today"] = [_deg(td.tmax), _deg(td.tmin)]
         upcoming, window = overview_hours(forecast, now)
-        out["hours"] = {p.time.isoformat(): [icon_for(p.symbol, not is_daylight(
-                            p.time, location["lat"], location["lon"]))[0], _deg(p.temp),
-                        hour_rain(upcoming, p) >= RAIN_SHOWN_HOUR] for p in window}
+        out["hours"] = {p.time.isoformat(): hour_rain(upcoming, p) >= RAIN_SHOWN_HOUR
+                        for p in window}
         out["shown_hours"] = [p.time.isoformat() for p in window[::2]]
-    for i, d in enumerate(shown):
-        symbol_night = dark if (layout == "week" and i == 0) else False
-        days[d.date.isoformat()] = [icon_for(d.symbol, symbol_night)[0], _deg(d.tmax),
-                                    _deg(d.tmin), (d.precip_mm or 0) >= RAIN_SHOWN_DAY]
-    out["days"] = days
+    out["days"] = {d.date.isoformat(): [icon_for(d.symbol, False)[0], _deg(d.tmax), _deg(d.tmin),
+                                        (d.precip_mm or 0) >= RAIN_SHOWN_DAY] for d in shown}
     return out
 
 
@@ -128,56 +120,63 @@ def _moved(a, b):
     return abs(a - b) >= TEMP_STEP
 
 
-def _cell_change(old, new, what):
-    """Compare [symbol, temps..., rain]: symbol, rain flag, and every temperature in between."""
+def _day_change(old, new, what):
     if old[0] != new[0]:
         return "%s: symbol changed" % what
-    if old[-1] != new[-1] and isinstance(new[-1], bool):
-        return "%s: rain %s" % (what, "starts" if new[-1] else "stops")
-    for a, b in zip(old[1:], new[1:]):
-        if not isinstance(b, bool) and _moved(a, b):
+    if old[3] != new[3]:
+        return "%s: rain %s" % (what, "starts" if new[3] else "stops")
+    for a, b in ((old[1], new[1]), (old[2], new[2])):
+        if _moved(a, b):
             return "%s: temperature moved %s -> %s" % (what, a, b)
     return None
 
 
-def noticeable_change(old, new):
+def noticeable_change(old, new, tz=None):
     """Why the screen about to be drawn differs noticeably from the one on the panel.
 
     Returns a short reason, or None when the panel should stay as it is. `old` is the
-    stored summary (None when nothing is known), `new` the summary of the fresh frame."""
+    stored summary (None when nothing is known), `new` the summary of the fresh frame. A
+    stored summary that cannot be read in any way counts as "screen unknown": draw."""
+    try:
+        return _noticeable_change(old, new, tz)
+    except Exception:
+        return "the stored screen could not be read"
+
+
+def _noticeable_change(old, new, tz):
     if not isinstance(old, dict) or old.get("v") != STATE_VERSION:
         return "nothing known about the screen"
-    if new.get("warn") == "error":
-        return None  # never replace a good picture with "could not fetch weather"
-    for key, label in (("screen", "screen"), ("place", "location"), ("layout", "layout"),
-                       ("lang", "language"), ("warn", "notice")):
-        if old.get(key) != new.get(key):
-            return "%s changed" % label
+    if new.get("warn") == "error" and old.get("screen") == "forecast" \
+            and old.get("date") == new.get("date") and "days" in old:
+        return None  # never replace today's good picture with "could not fetch weather"
+    if old.get("screen") != new.get("screen"):
+        return "screen changed"
+    if old.get("id") != new.get("id"):
+        return "location, layout or language changed"
     if old.get("date") != new.get("date"):
         return "new day"
+    # a stale (offline) notice, or its going away, is no reason on its own
     if ("days" in new) != ("days" in old):
         return "forecast appeared or vanished"
     if "days" not in new:
         return None  # the same screen without a forecast (info, setup, nothing fetched yet)
-    reason = _cell_change(old["now"], new["now"], "now")
-    if reason:
-        return reason
-    if "today" in new and "today" in old:
-        for a, b, name in zip(old["today"], new["today"], ("today max", "today min")):
-            if _moved(a, b):
-                return "%s moved %s -> %s" % (name, a, b)
+    today = new["date"]
     for date, cell in new["days"].items():
         if date not in old["days"]:
             return "new day in view (%s)" % date
-        reason = _cell_change(old["days"][date], cell, date)
+        if date <= today:
+            continue  # today is cut short as the day goes on; it is not a forecast change
+        reason = _day_change(old["days"][date], cell, date)
         if reason:
             return reason
     # the hourly strip slides on every check, so only hours that were on record are compared
     for key in new.get("shown_hours", []):
-        if key in old.get("hours", {}):
-            reason = _cell_change(old["hours"][key], new["hours"][key], "hour " + key[11:16])
-            if reason:
-                return reason
+        if key in old.get("hours", {}) and old["hours"][key] != new["hours"][key]:
+            local = datetime.fromisoformat(key)
+            if tz:
+                local = local.astimezone(tz)
+            return "rain %s around %s" % ("starts" if new["hours"][key] else "stops",
+                                          local.strftime("%H"))
     return None
 
 
@@ -191,24 +190,47 @@ def state_path(state_dir):
     return os.path.join(state_dir, STATE_FILE)
 
 
+MAX_STATE_BYTES = 8192
+
+
 def load_state(state_dir):
+    """The stored summary, or None if there is none or it is not something we wrote."""
     try:
-        with open(state_path(state_dir), encoding="utf-8") as fh:
+        path = state_path(state_dir)
+        if os.path.getsize(path) > MAX_STATE_BYTES:
+            return None
+        with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, ValueError):
+    except Exception:  # missing, unreadable, not JSON, or nested so deep it overflows the parser
         return None
     return data if isinstance(data, dict) else None
 
 
+def forget_state(state_dir):
+    try:
+        os.remove(state_path(state_dir))
+    except OSError:
+        pass
+
+
 def save_state(state_dir, summary):
     """Atomic write of a few hundred bytes. Called only after a real redraw."""
+    tmp = None
     try:
         os.makedirs(state_dir, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=state_dir, prefix=".screen-", suffix=".json")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(summary, fh, separators=(",", ":"))
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(tmp, state_path(state_dir))
         return True
-    except OSError as exc:  # the panel still drew; worst case is one extra redraw after a restart
+    except (OSError, TypeError, ValueError) as exc:
+        # the panel still drew; the worst case is one extra redraw after a restart
         log.warning("could not save the screen state: %s", exc)
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         return False
