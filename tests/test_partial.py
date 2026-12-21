@@ -1,10 +1,14 @@
 import copy
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from PIL import Image, ImageDraw
 
 from station import app as appmod
+from station import render
+from station.providers import base, yr
+from tests import samples
 from station import config, display
 from station.display import InkyDisplay, changed_regions, map_rect
 from tests.test_schedule import day_of, forecast, now_at, setup, step  # noqa: F401  (fixtures)
@@ -333,39 +337,48 @@ def test_a_changed_rotation_or_saturation_means_a_full_redraw(pst):
 
 
 # --- real frames: what the renderer and the rules really do ----------------------------
-def real_station(pst, layout):
-    build, path, box = pst
-    cfg = config.load(path)
-    cfg["layout"] = layout
-    config.save(cfg, path)
-    return build(), box
+UTC = ZoneInfo("UTC")
+CHECKS = [time(4), time(9), time(12), time(14), time(22)]
+LOC = {"name": "Stockholm", "lat": 59.3293, "lon": 18.0686, "provider": "yr"}
 
 
-def later_fetch(box, hours):
-    fc = copy.deepcopy(box["fc"])
-    fc.fetched = fc.fetched + timedelta(hours=hours)
-    box["fc"] = fc
+def fetched_at(now, bump=False):
+    """The same weather, fetched at `now`: like yr, the points start at the current hour,
+    so the now box and today's hourly strip move from one check to the next."""
+    points = [p for p in yr.parse(samples.yr_payload()) if p.time >= now.replace(minute=0)]
+    fc = base.make_forecast(LOC, "yr", points, False, ZoneInfo("Europe/Stockholm"),
+                            fetched=now.astimezone(UTC))
+    if bump:
+        fc.days[3].tmax += 5
+    return fc
+
+
+def drawn(layout, now, next_check, bump=False):
+    tz = ZoneInfo("Europe/Stockholm")
+    return render.render(fetched_at(now, bump), LOC, now, tz, layout=layout, next_check=next_check,
+                         check_times=CHECKS, clock_tz=tz)
 
 
 @pytest.mark.parametrize("layout", ["overview", "week"])
-def test_one_day_cell_over_a_two_hour_gap_is_a_small_header_box_plus_one_cell(pst, layout):
-    st, box = real_station(pst, layout)
-    step(st, now_at(12, 5))
-    bump(box)
-    later_fetch(box, 2)
-    assert st.check(st.load_config(), now_at(14, 5))
-    regs = st.display.regions[-1]
-    assert st.display.modes[-1] == "partial" and len(regs) == 2
+@pytest.mark.parametrize("first, second, after", [(12, 14, 22), (9, 12, 14), (14, 22, 4)])
+def test_real_frames_between_the_household_checks_always_go_full(layout, first, second, after):
+    tz = ZoneInfo("Europe/Stockholm")
+    a = datetime(2026, 10, 20, first, 5, tzinfo=tz)
+    b = datetime(2026, 10, 20, second, 5, tzinfo=tz)
+    nxt = datetime(2026, 10, 20 if after > 4 else 21, after, 0, tzinfo=tz)
+    for bump in (False, True):       # with or without one more changed day cell
+        old = drawn(layout, a, a.replace(hour=second, minute=0))
+        new = drawn(layout, b, nxt, bump)
+        assert changed_regions(old, new) is None, (layout, first, second, bump)
+
+
+def test_synthetic_one_cell_and_the_header_text_is_a_small_two_rectangle_partial():
+    # NOT what real checks look like (see above): two hand-made frames where only the
+    # "Prognos fran" time and one day cell differ, to show what the partial path does
+    old = frame()
+    new = frame((148, 50, 190, 62), (448, 200, 480, 215))
+    regs = changed_regions(old, new)
+    assert len(regs) == 2
     head, cell = regs
-    assert head[1] + head[3] <= display.HEADER_MAX and head[2] * head[3] < 8000   # the forecast time only
+    assert head[1] + head[3] <= display.HEADER_MAX and head[2] * head[3] < 8000
     assert cell[1] >= display.HEADER_H - display.PAD and cell[2] * cell[3] < 8000
-
-
-@pytest.mark.parametrize("layout", ["overview", "week"])
-def test_a_morning_to_afternoon_or_evening_jump_changes_too_much_for_a_partial(pst, layout):
-    st, box = real_station(pst, layout)
-    step(st, now_at(14, 5))
-    bump(box)
-    later_fetch(box, 8)
-    assert st.check(st.load_config(), now_at(22, 5))
-    assert st.display.modes[-1] == "full"
