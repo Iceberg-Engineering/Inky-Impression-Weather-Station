@@ -418,3 +418,16 @@ def test_preview_never_serves_the_setup_screen_from_memory(env):
     assert "Förhandsvisning" not in client.get("/").get_data(as_text=True)
     fresh_station = appmod.Station(st.config_path, NullDisplay(), state_dir=None)
     assert fresh_station.panel_frame(cfg) is None            # after a restart: render fresh
+
+
+def test_dashboard_offers_compare_and_explains_one_place(env):
+    st, nm, client = env
+    page = client.get("/").get_data(as_text=True)
+    assert 'value="compare"' in page and "Jämför" in page
+    assert "Lägg till en plats till för att jämföra" in page      # one place saved
+    st.update_config(lambda c: c["locations"].append(
+        {"name": "Luleå", "lat": 65.58, "lon": 22.15, "provider": "yr"}))
+    st.update_config(lambda c: c.update(layout="compare"))
+    page = client.get("/").get_data(as_text=True)
+    assert "Lägg till en plats till för att jämföra" not in page
+    assert client.get("/preview.png").status_code == 200       # the two-place frame draws

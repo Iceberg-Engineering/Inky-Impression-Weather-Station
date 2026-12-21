@@ -3,6 +3,7 @@
 Everything is drawn in the panel's pure inks with antialiasing off, so the
 driver never has to dither text edges into coloured noise.
 """
+import dataclasses
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -161,11 +162,12 @@ def _fit_name(c, name, room, biggest=40):
 
 
 def _header(c, location, now, lang, forecast, error, next_check=None, check_times=None,
-            clock_tz=None):
+            clock_tz=None, show_name=True):
     """Date and place, never a clock: a clock on a screen that is not redrawn every minute
     is wrong most of the time. A second line says when the forecast was fetched, on the
     left, and in set-times mode (`next_check`) when the screen may next change, on the
-    right."""
+    right. `show_name=False` leaves the place name out (the compare layout names its places
+    in the bands) and draws the date on the left instead."""
     s = strings(lang)
     date_text = "%s %d %s" % (s["days"][now.weekday()], now.day, s["months"][now.month - 1])
     ctz = clock_tz or now.tzinfo
@@ -182,12 +184,15 @@ def _header(c, location, now, lang, forecast, error, next_check=None, check_time
         room = WIDTH - 32 - c.width(left, 20, True) - 24
         note = (_fit_note(c, check_times, next_check, lang, room)
                 or check_note(check_times, next_check, lang, 1))
-    date_w = c.width(date_text, 34, True)
-    # with a second line the name must clear it (descenders), so it is a little smaller
-    size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24,
-                     NAME_WITH_NOTE if (left or note) else 40)
-    c.text((16, 28), location["name"], size, bold=True, anchor="lm")
-    c.text((WIDTH - 16, 28), date_text, 34, bold=True, anchor="rm")
+    if show_name:
+        date_w = c.width(date_text, 34, True)
+        # with a second line the name must clear it (descenders), so it is a little smaller
+        size = _fit_name(c, location["name"], WIDTH - 32 - date_w - 24,
+                         NAME_WITH_NOTE if (left or note) else 40)
+        c.text((16, 28), location["name"], size, bold=True, anchor="lm")
+        c.text((WIDTH - 16, 28), date_text, 34, bold=True, anchor="rm")
+    else:
+        c.text((16, 28), date_text, 34, bold=True, anchor="lm")
     if left:
         c.text((16, 63), left, 20, role="warn" if forecast.stale else "fg", bold=True, anchor="ls")
     if note:
@@ -313,20 +318,99 @@ def layout_week(c, forecast, location, now, tz, lang, night):
            bold=True, anchor="rm")
 
 
-LAYOUTS = {"overview": layout_overview, "week": layout_week}
+COMPARE_DAYS = 5
+BAND_TOP = 72
+
+
+def _usable(forecast):
+    return bool(forecast and forecast.points)
+
+
+def compare_days(forecast, today):
+    """The day columns of a compare band: the five days after today."""
+    return _days_from(forecast, today + timedelta(days=1), COMPARE_DAYS)
+
+
+def _max_min(c, x, y, day, size):
+    """Today's max (red) and min (blue) side by side from `x`."""
+    a, b = _deg(day.tmax), _deg(day.tmin)
+    c.text((x, y), a, size, role="tmax", bold=True, anchor="lm")
+    c.text((x + c.width(a, size, True) + 10, y), b, size, role="tmin", bold=True, anchor="lm")
+
+
+def layout_compare(c, bands, now, tz, lang, night):
+    """Two places, one band each, top and bottom. `bands` is [(forecast, location), ...];
+    a forecast that is None (or empty) draws "No forecast" in its band."""
+    today = now.date()
+    band_h = (HEIGHT - BAND_TOP) / 2
+    col = (WIDTH - 16 - 300) / 5
+    for k, (forecast, location) in enumerate(bands):
+        y0 = BAND_TOP + k * band_h
+        if k:
+            c.hline(int(y0), 16, WIDTH - 16, width=2)
+        usable = _usable(forecast)
+        # an old forecast, or none, is marked by the colour of the name
+        size = _fit_name(c, location["name"], 250, 32)
+        c.text((16, y0 + 30), location["name"], size, role="fg" if usable and not forecast.stale
+               else "warn", bold=True, anchor="lm")
+        if not usable:
+            c.icon((62, y0 + 112), "cloud-refresh", 70, "fg")
+            c.text((124, y0 + 112), strings(lang)["no_forecast"], 34, bold=True, anchor="lm")
+            continue
+        cur = _current_point(forecast, now)
+        dark = not is_daylight(now, location["lat"], location["lon"])
+        c.weather_icon((62, y0 + 112), cur.symbol, 70, dark)
+        c.text((124, y0 + 112), _deg(cur.temp), 64, bold=True, anchor="lm")
+        td = next((d for d in forecast.days if d.date == today), None)
+        if td:
+            _max_min(c, 16, y0 + 178, td, 28)
+        c.vline(290, int(y0 + 14), int(y0 + band_h - 12))
+        for i, d in enumerate(compare_days(forecast, today)):
+            cx = 300 + col * i + col / 2
+            weekend = d.date.weekday() >= 5
+            c.text((cx, y0 + 30), _day_name(d.date, lang, today), 26,
+                   role="weekend" if weekend else "fg", bold=True, anchor="mm")
+            c.weather_icon((cx, y0 + 90), d.symbol, 52, False)
+            c.text((cx, y0 + 150), _deg(d.tmax), 28, role="tmax", bold=True, anchor="mm")
+            c.text((cx, y0 + 184), _deg(d.tmin), 28, role="tmin", bold=True, anchor="mm")
+
+
+def compare_header_forecast(bands):
+    """What the shared header line says: the older of the two fetch times, and "offline" if
+    either forecast is old or missing. None when neither band has a forecast."""
+    live = [f for f, _ in bands if _usable(f)]
+    if not live:
+        return None
+    oldest = min(live, key=lambda f: f.fetched)
+    stale = any(f.stale for f in live) or len(live) < len(bands)
+    return dataclasses.replace(oldest, stale=stale)
+
+
+LAYOUTS = {"overview": layout_overview, "week": layout_week, "compare": layout_compare}
 
 
 def render(forecast, location, now, tz, lang="sv", layout="overview", night=False, error=None,
-           next_check=None, check_times=None, clock_tz=None):
+           next_check=None, check_times=None, clock_tz=None, second=None):
     """Return a PIL image. `forecast` may be None when nothing has ever been fetched.
 
     The header never shows a clock, only when the forecast was fetched. `next_check` (an
     aware datetime) only adds the "May change at ..." note with the times the screen may
-    change (`check_times`, in `clock_tz`, the station's own time zone)."""
+    change (`check_times`, in `clock_tz`, the station's own time zone). `second` is the
+    (forecast, location) of the place drawn below in the "compare" layout; without it
+    that layout falls back to the overview."""
     c = Canvas("night" if night else "day")
+    if layout == "compare" and second is not None:
+        bands = [(forecast, location), second]
+        shared = compare_header_forecast(bands)
+        if shared is not None:
+            _header(c, location, now, lang, shared, error, next_check, check_times, clock_tz,
+                    show_name=False)
+            layout_compare(c, bands, now, tz, lang, night)
+            return c.img
     _header(c, location, now, lang, forecast, error, next_check, check_times, clock_tz)
     if forecast and forecast.points:
-        LAYOUTS.get(layout, layout_overview)(c, forecast, location, now, tz, lang, night)
+        draw = layout_overview if layout == "compare" else LAYOUTS.get(layout, layout_overview)
+        draw(c, forecast, location, now, tz, lang, night)
     else:
         c.icon((WIDTH // 2, 250), "cloud-refresh", 140, "fg")
         c.text((WIDTH // 2, 380), strings(lang)["error"], 30, anchor="mm")
