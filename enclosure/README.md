@@ -129,7 +129,7 @@ Already have a build from the earlier version? Reprint the back, the pocket cap
 and the stand. Keep the bezel and the cable hook: they have not changed. Press
 the two new inserts into the back before you assemble.
 
-Printed the stand before its fix of 2026-12-21? Then you only need to
-reprint the stand:
-its front lip is now 5.7 mm (was 8) and its peg heads are smaller, so the station
-goes on and into the slots. The back, cap, bezel and hook are unchanged.
+Printed the stand before its fix of 2026-12-21? Then you only need to reprint
+the stand: its front lip is now 5.7 mm (was 8) and its peg heads are smaller,
+so the station goes on and into the slots. The back, cap, bezel and hook are
+unchanged.

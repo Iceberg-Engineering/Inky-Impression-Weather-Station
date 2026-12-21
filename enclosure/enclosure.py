@@ -504,8 +504,8 @@ def stand(p: Params):
     c = (0.0, base_t)                                     # station's back-bottom corner
     front = (c[0] - D * n[0], c[1] - D * n[1])           # front-bottom corner
     # the lip guides the pegs: resting on it is a 5.7 mm lift, 0.3 mm below the entry holes'
-    # centre. Printed pegs clear the holes for lifts of about 5.1 to 6.7 mm, so a higher lip
-    # eats into the margin for the hand lifting a little more
+    # centre. The pegs clear the holes for lifts of about 5.1 to 6.7 mm printed (4.9 to 6.9
+    # nominal), so a higher lip eats into the ~1 mm left for a hand lifting a little more
     lip_h, lip_t = 5.7, 3.0
     lip_out = (front[0] - lip_t * n[0], front[1] - lip_t * n[1])
     top_in = (c[0] + L * u[0], c[1] + L * u[1])
