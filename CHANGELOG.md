@@ -34,12 +34,25 @@ Impression.
 - **Assembly instructions** now say which way the Raspberry Pi goes on the
   display: flat side out, USB ports pointing down.
 
-### Fixed
+### Calmer screen: fewer flashes
 
-- The screen no longer flashes when nothing on it has changed. The panel
-  always flashes through its colours for about 30 seconds while it updates;
-  the station now skips the update when the new picture is the same as the
-  one already shown, such as the WiFi setup screen every 15 minutes.
-- While the setup hotspot pauses to retry the saved WiFi networks, the setup
-  screen stays up instead of switching to an offline weather screen and
-  back.
+- **Redraw at set times.** New setting `refresh_times` (for example
+  `["04:00", "09:00", "12:00", "14:00", "22:00"]`), also in the dashboard.
+  The screen is only looked at then. The old every-N-minutes mode is still
+  the default.
+- **Only on a real change.** A new date, a changed forecast day in view, or
+  a new place, layout or language redraws. The "now" box, today's cell and
+  old data do not.
+- **A clearer header.** "Prognos från 09:00" and "Kan ändras kl 04 · 09 ·
+  12". The ticking clock is gone.
+- **Buttons redraw at once**, in one flash, also without WiFi. The info screen
+  shows the setup hotspot's name, password and address.
+- **Partial refresh.** Small daytime changes redraw only their area.
+  Needs `inky>=2.7.1`.
+- **Light theme** for "auto" night mode in set-times mode.
+- **Safer restarts.** A restart or power cut no longer redraws an unchanged
+  screen (`state/screen.json`, safe to delete). After boot the station waits
+  up to 10 minutes for the time to be set.
+- **Note for units still on the old branch** (from before 2.0.0):
+  `deploy/update.sh` cannot switch them. They need a one-time manual switch;
+  the commands are in the pull request for this change.
