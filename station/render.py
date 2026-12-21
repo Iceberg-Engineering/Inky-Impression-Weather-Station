@@ -200,7 +200,7 @@ def _sun_row(c, xy, location, now, tz, lang):
     x, y = xy
     if state != "normal":
         c.icon((x + 18, y), "day-sunny" if state == "midnight_sun" else "night-clear", 30, "sun")
-        c.text((x + 44, y), strings(lang)[state], 26, anchor="lm")
+        c.text((x + 44, y), strings(lang)[state], 26, bold=True, anchor="lm")
         return
     c.icon((x + 20, y - 2), "sunrise", 34, "sun")
     c.text((x + 50, y), rise.strftime("%H:%M"), 26, bold=True, anchor="lm")
