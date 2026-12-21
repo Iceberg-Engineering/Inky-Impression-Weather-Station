@@ -333,6 +333,17 @@ def render(forecast, location, now, tz, lang="sv", layout="overview", night=Fals
     return c.img
 
 
+def _fit_value(c, value, room):
+    """(text, size) for an info row: 28 px, smaller down to 20 px if needed, and cut with
+    "…" if even that does not fit (a very long WiFi name)."""
+    for size in range(28, 19, -2):
+        if c.width(value, size, True) <= room:
+            return value, size
+    while value and c.width(value + "…", 20, True) > room:
+        value = value[:-1]
+    return value + "…", 20
+
+
 def render_info(info, cfg, now, version, hotspot=None):
     """Addresses and status, for helping someone over the phone."""
     s = strings(cfg["language"])
@@ -347,7 +358,8 @@ def render_info(info, cfg, now, version, hotspot=None):
     rows = [(s["network"], info.get("ssid") or s["no_wifi"])]
     if ips or not hotspot:
         rows.append(("IP", ips or "–"))
-    rows.append((s["remote"], ("%s  %s" % (ts.get("name") or "", ts.get("ip") or "")).strip()
+    # the short name: MagicDNS finds it, and the full name (name.tailXXXX.ts.net) does not fit
+    rows.append((s["remote"], ("%s  %s" % ((ts.get("name") or "").split(".")[0], ts.get("ip") or "")).strip()
                  if ts else s["not_connected"]))
     if hotspot:
         # the setup network's details as steps; the .local address does not work from it
@@ -364,9 +376,10 @@ def render_info(info, cfg, now, version, hotspot=None):
             ("Version", version),
         ]
     step, y = (52, 110) if len(rows) <= 6 else (46, 100)   # seven rows need a tighter step
+    room = WIDTH - 230 - 16
     for label, value in rows:
         c.text((24, y), label, 26, anchor="lm")
-        c.text((230, y), value, 28, bold=True, anchor="lm")
+        c.text((230, y), *_fit_value(c, value, room), bold=True, anchor="lm")
         y += step
     c.hline(424, width=1)
     c.text((WIDTH // 2, 452), s["buttons_help"], 22, anchor="mm")
