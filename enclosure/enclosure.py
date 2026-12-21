@@ -73,8 +73,9 @@ class Board:
     # ports at 12.4, 41.4 and 54 mm from the mini-HDMI end) is only a cross-check. Read
     # strictly, flat side out puts the SD end on the left seen from the back and the data
     # port at 49.6 mm; the owner's observation (SD on the right) would give 46.6 mm. The
-    # direct measurement (47.5) lies between, so the plug is centred on it, and the opening
-    # and the check's envelope dummy are widened to cover both (pi_plug_alt_x).
+    # owner's observation and direct measurement win: SD on the right, plug at 47.5. The
+    # opening and the check's envelope dummy are still widened to cover both readings
+    # (pi_plug_alt_x).
     pi_h: float = 35.0          # board surface to the top of the pin header (highest point)
     pi_left: float = 23.0       # envelope left edge, from the board's left edge
     pi_right: float = 91.0      # envelope right edge (the 65 mm board ends ~3 mm before it,
