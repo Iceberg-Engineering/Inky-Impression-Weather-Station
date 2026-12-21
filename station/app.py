@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from . import __version__, buttons, netinfo, schedule
 from . import config as cfgmod
+from . import display
 from .display import open_display
 from .providers import ProviderError, get_forecast
 from .render import LAYOUTS, render, render_info, render_setup
@@ -41,6 +42,7 @@ SETTLE = 1.5     # wait for more presses before a redraw, so A-A-A skips two pla
 CHECK_EVERY = 60  # how often to look for hotspot changes between redraws
 LOOK_EVERY = 300  # a panel without a forecast looks for one this often (seconds)
 CLOCK_JUMP = 120  # wall clock vs monotonic clock drifting this far means the clock was set
+MAX_PARTIALS = 6  # partial refreshes in a row before the next redraw is a full one
 SYNC_DIR = "/run/systemd/timesync"
 SYNC_FILE = SYNC_DIR + "/synchronized"   # appears once NTP has set the clock
 CLOCK_WAIT = 600  # give up waiting for it after this long (NTP may not be systemd's)
@@ -75,6 +77,7 @@ class Station:
         self.fetch_delay = fetch_delay_for(unit_seed())
         self.check_only = False         # the pending wake-up is a "look", not a forced draw
         self.last_frame = None          # the last image sent to the panel
+        self.partials = 0               # partial refreshes since the last full one
         self._looked = -LOOK_EVERY      # when the panel last looked for a forecast to show
         self._offset = None             # wall clock minus monotonic clock, to spot a clock being set
         self._jump_pending = False
@@ -192,9 +195,12 @@ class Station:
     def frame(self, cfg, now=None, hotspot=None, force_setup=False):
         return self.compose(cfg, now, hotspot, force_setup)[0]
 
-    def show(self, cfg, img, summary):
-        self.display.show(img, rotate=cfg["display"]["rotate"],
-                          saturation=cfg["display"]["saturation"])
+    def show(self, cfg, img, summary, regions=None):
+        """Send a frame. `regions` asks for a partial refresh of those rectangles."""
+        extra = {"regions": regions} if regions else {}
+        mode = self.display.show(img, rotate=cfg["display"]["rotate"],
+                                 saturation=cfg["display"]["saturation"], **extra)
+        self.partials = self.partials + 1 if mode == "partial" else 0
         self.last_refresh = time.time()
         self.last_frame = img
         self.shown = summary
@@ -219,9 +225,34 @@ class Station:
         if reason is None:
             log.info("no noticeable change, the panel stays as it is")
             return False
-        log.info("redrawing: %s", reason)
-        self.show(cfg, img, summary)
+        regions = self.partial_regions(cfg, img, summary)
+        if regions == []:   # the pictures are identical: remember the summary, draw nothing
+            log.info("redraw not needed, the frame is unchanged (%s)", reason)
+            self.shown = summary
+            if cfg["refresh_times"] and self.state_dir:
+                schedule.save_state(self.state_dir, summary)
+            return False
+        log.info("redrawing: %s%s", reason, " (partial: %s)" % regions if regions else "")
+        self.show(cfg, img, summary, regions)
         return True
+
+    def partial_regions(self, cfg, img, summary):
+        """Rectangles to refresh instead of the whole panel, or None for a full redraw.
+
+        Only at set times, only a forecast replacing a forecast of the same day, place,
+        layout, language and check times (so never the first draw of a new day, which clears
+        colour drift), only in the same theme, only on a panel whose last frame we hold, and
+        never more than MAX_PARTIALS in a row."""
+        old, shown = self.shown, self.last_frame
+        if (not cfg["refresh_times"] or shown is None or self.partials >= MAX_PARTIALS
+                or schedule.panel_rank(old) != 3 or old.get("screen") != "forecast"
+                or summary.get("screen") != "forecast" or "days" not in summary
+                or old.get("date") != summary.get("date") or old.get("id") != summary.get("id")
+                or shown.size != img.size
+                or shown.getpixel((img.width - 1, img.height - 1))
+                != img.getpixel((img.width - 1, img.height - 1))):   # the corner is background: the theme
+            return None
+        return display.changed_regions(shown, img)
 
     # --- the loop -----------------------------------------------------------
     def clock_ok(self):
