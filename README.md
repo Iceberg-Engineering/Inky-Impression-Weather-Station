@@ -48,12 +48,14 @@ was fetched. If the two were fetched at different times, it shows the older.
 
 - **A and B** move the pair along your list. With places Stockholm, Luleå and
   a third, A turns "Stockholm + Luleå" into "Luleå + the third".
-- **C** goes overview, then week, then Jämför, then back to overview.
-- **One place only:** Jämför shows the overview instead. The dashboard says
-  to add a second place to compare.
-- **Old data:** if either forecast is old, the top line says so, and the old
-  place's name is drawn in the warning colour. If one place has no forecast
-  at all, its band says "Ingen prognos" and the other band still draws.
+- **C** goes overview, then week, then Jämför, then back to overview. With
+  only one place saved, C skips Jämför (it would only show the overview).
+- **One place only:** Jämför shows the overview instead. While Jämför is
+  chosen, the dashboard says so and asks you to add a second place.
+- **Old data:** if a forecast that is shown is old, the top line says so, and
+  that place's name is drawn in the warning colour. If one place has no
+  forecast at all, its band says "Ingen prognos" and the other band still
+  draws; the top line keeps its normal wording.
 - **Extra traffic:** each check asks Yr or SMHI for two forecasts instead of
   one. That is still very little.
 - It always redraws the whole screen (no partial refresh).
