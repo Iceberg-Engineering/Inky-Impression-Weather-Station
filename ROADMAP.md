@@ -18,7 +18,7 @@ Update the status column when an item merges. One PR per item.
 | 9 | Pre-handover setup for the remote unit (Tailscale, WiFi, spare SD card, dashboard password, contact) | in progress | #9 | Mostly owner actions, guided by README. Tailscale joined and SSH over it works (2026-12-21); confirming key expiry is disabled, WiFi, spare SD card, dashboard password and contact still to do. |
 | 10 | Low-flash redraws: set times, change rule, partial refresh | done | #7 | Plan: `docs/plans/2026-12-20-low-flash.md`. Needs `inky>=2.7.1`; owner confirms on the Pi. |
 | 11 | Enclosure: pocket cap over the reworked Pi (35 mm), USB through the cap, table stand only | in review | #8 | Plan: `docs/plans/2026-12-21-pi-pocket.md`. Reprint back, cap and stand; owner checks print fit. |
-| 12 | Two places at once (Jämför layout) | done | #10 | Plan: `docs/plans/2026-12-21-compare-layout.md`. Owner checks the panel on the Pi. |
+| 12 | Two places at once (Jämför layout) | done | #10 | Plan: `docs/plans/2026-12-21-compare-layout.md`. Owner confirmed it on the panel (2026-12-22). |
 
 ## Round 2
 
