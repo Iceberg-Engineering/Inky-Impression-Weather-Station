@@ -1,11 +1,12 @@
 ---
 feature: compare-layout
-phase: checking
+phase: done
 parts_total: 2
 parts_done: 2
 checks: unit=pass deploy-syntax=pass preview=pass review=pass design=pass integration=pass
 needs_you:
 finish: pr
+outcome: merged (#10)
 ---
 
 # Two places at once: the "Jämför" layout
