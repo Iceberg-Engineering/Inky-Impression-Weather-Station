@@ -36,7 +36,11 @@ Impression.
   ("Vaderstation-setup") so it can be set up again from a phone.
 - **Remote support** over Tailscale, and an optional USB network link as a
   last resort.
-- A 3D-printable **enclosure** with a desk stand and wall hooks.
+- A 3D-printable **enclosure** with a desk stand. The Raspberry Pi sits in a
+  pocket on the back under a screw-on cap, and the USB cable plugs in straight
+  through it. There is no wall hanging and no cable hook. The station rests on
+  the stand's front lip and slides onto its pegs. The fit of the reworked stand
+  is checked in CAD only until it is printed.
 - **Assembly instructions** now say which way the Raspberry Pi goes on the
   display: flat side out, USB ports pointing down.
 

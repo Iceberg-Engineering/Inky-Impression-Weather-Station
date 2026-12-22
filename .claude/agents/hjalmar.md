@@ -20,9 +20,9 @@ Report back to Börje; you cannot talk to the user.
 
 **Enclosure.** `enclosure/enclosure.py` is a parametric CadQuery model with four parts:
 - the bezel, with M3 heat-set inserts;
-- the back shell, with flexure buttons, keyholes, vents and a cable notch;
-- the desk stand;
-- the cable hook (print two, in PETG).
+- the back shell, with flexure buttons, keyholes for the stand, vents and an opening for the Pi;
+- the screw-on pocket cap over the Pi, with the USB notch;
+- the desk stand (the only mount; no wall hanging, no cable hook).
 
 It measures 193 × 130 × 32 mm. The board's measurements are in the `Board` class.
 - **Check:** `pip install cadquery && python3 enclosure/enclosure.py`. It fails on any part collision, and it regenerates `enclosure/out/` (STEP and 3MF). Commit the outputs with the change.
